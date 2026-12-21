@@ -1,0 +1,16 @@
+{
+  "name": "vastranand",
+  "owner": {
+    "name": "Vastranand"
+  },
+  "metadata": {
+    "description": "Claude Code plugins for the Vastranand team"
+  },
+  "plugins": [
+    {
+      "name": "task-tracker-watch",
+      "source": "./plugins/task-tracker-watch",
+      "description": "Vastranand Task tracker: a Watch my tasks button in the chat where you set up your Claude"
+    }
+  ]
+}

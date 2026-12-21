@@ -1,0 +1,1 @@
+{ "name": "task-tracker-watch", "version": "0.2.2", "description": "Vastranand Task tracker: a Watch my tasks button in the one chat where you set up your Claude, shown while nothing watches your tasks", "author": { "name": "Vastranand" }, "types": "./types/index.d.ts" }
