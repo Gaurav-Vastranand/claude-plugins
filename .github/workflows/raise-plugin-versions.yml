@@ -1,0 +1,42 @@
+# A change to a plugin pushed to main without a new version never reaches anyone (Claude Code
+# only updates to a higher version). This raises it by itself: patch + 1, one commit.
+name: Raise plugin versions
+
+on:
+  push:
+    branches: [main]
+    paths: ["plugins/**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: raise-plugin-versions
+  cancel-in-progress: false
+
+jobs:
+  raise:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Raise the version of each changed plugin whose version did not change
+        id: raise
+        run: |
+          out=$(python3 .github/scripts/raise_versions.py "${{ github.event.before }}" "${{ github.sha }}")
+          echo "$out"
+          {
+            echo "raised<<EOF"
+            echo "$out"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Commit and push
+        if: steps.raise.outputs.raised != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins/*/.claude-plugin/plugin.json
+          git commit -m "Raise plugin versions: $(echo '${{ steps.raise.outputs.raised }}' | paste -sd ',' -)"
+          git pull --rebase origin main
+          git push origin HEAD:main
