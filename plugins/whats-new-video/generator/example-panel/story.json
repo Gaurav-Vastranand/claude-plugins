@@ -1,0 +1,26 @@
+{
+  "ref": "example-panel-new-task-shortcut",
+  "platform": "panel",
+  "screens": ["admin-orders"],
+  "where": "Admin panel · Task tracker",
+  "title": "Screenshot के साथ नया task",
+  "summary": "किसी भी page पर Alt + S दबाइए",
+  "intro": [
+    {"say": "नमस्ते! एडमिन पैनल में, एक नई सुविधा आई है।", "cap": "नमस्ते! Admin panel में एक <b>नई सुविधा</b> आई है।"}
+  ],
+  "beats": [
+    {"say": "किसी भी पेज पर, कुछ गड़बड़ दिखे, तो अब वहीं से टास्क बनाइए।", "cap": "किसी भी page पर गड़बड़ दिखे, तो <b>वहीं से task</b> बनाइए।",
+     "acts": [{"do": "hl", "sel": "#bad", "label": "गड़बड़", "hold": 2.2}]},
+    {"say": "ऑल्ट, और एस, एक साथ दबाइए।", "cap": "<b>Alt + S</b> एक साथ दबाइए।",
+     "acts": [{"do": "keys", "win": "Alt + S", "mac": "⌥ Option + S", "code": "sim.open()", "hold": 2.0}]},
+    {"say": "न्यू टास्क खुल गया। और स्क्रीन का स्क्रीनशॉट, अपने-आप जुड़ गया।", "cap": "<b>New task</b> खुल गया, और <b>screenshot</b> अपने-आप जुड़ गया।",
+     "acts": [{"do": "wait", "s": 0.4}, {"do": "hl", "sel": "#shot", "label": "Screenshot", "hold": 2.4}]},
+    {"say": "अब बस लिखिए, क्या गड़बड़ है।", "cap": "अब बस लिखिए, <b>क्या गड़बड़ है</b>।",
+     "acts": [{"do": "type", "sel": "#desc", "text": "Order total shows 0 for order 48213."}]},
+    {"say": "और, क्रिएट टास्क दबाइए। टास्क बन गया।", "cap": "और <b>Create task</b> दबाइए। Task बन गया!",
+     "acts": [{"do": "click", "sel": "#create"}, {"do": "wait", "s": 0.5}, {"do": "hl", "sel": "#toast", "label": "", "hold": 1.6}]}
+  ],
+  "outro": [
+    {"say": "तो याद रखिए: ऑल्ट एस, और टास्क तैयार। धन्यवाद!", "cap": "याद रखिए: <b>Alt + S</b>, और task तैयार। धन्यवाद!"}
+  ]
+}

@@ -19,3 +19,15 @@ In the Claude desktop app: + next to the prompt box → Plugins → Add marketpl
 `Gaurav-Vastranand/claude-plugins` → Add plugin.
 
 Update: `claude plugin update task-tracker-watch`. See `plugins/task-tracker-watch/README.md`.
+
+## whats-new-video
+
+Makes the short Hindi **What's New video** for a new feature before its PR opens (after asking
+"Add this to What's New? Yes / No"), from one shared preferences file, and registers it with
+Core so each person sees it once on that screen. By hand:
+
+```bash
+claude plugin install whats-new-video --marketplace Gaurav-Vastranand/claude-plugins
+```
+
+See `plugins/whats-new-video/README.md`.

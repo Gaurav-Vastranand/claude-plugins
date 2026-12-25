@@ -1,0 +1,155 @@
+---
+name: whats-new-video
+description: Vastranand What's New. Use before opening a PR for a new feature (a new screen, button, option, menu or function) in the admin panel (vastranand-vue) or the staff mobile app (Vastranand-adminapp): ask "Add this to What's New? Yes / No", and on Yes make its short Hindi video with the shared generator (one voice, one theme, from one preferences file), show the preview, and only after the person confirms it register it so each person sees it once on that screen. Also use when asked to make, remake, preview, withdraw or make live a What's New video, or to change the videos' voice, music, pace or theme.
+---
+
+# What's New video
+
+When a new feature ships, the first time a person opens its screen a "What's New" popup plays a
+short Hindi video about it, once per person. Several videos for one screen play one after
+another, as stories. This skill makes that video and registers it.
+
+The generator is the `generator/` folder two levels above this file
+(`<this skill's base directory>/../../generator`). Call that folder `GEN` below.
+
+## The one preferences file
+
+`GEN/whats-new-video-generator.json` holds **every** preference: the voice and its speed, how
+words are said, the pace and the longest length, captions, the tap and other sounds, the
+music, the colours and fonts, the brand lines, the cards, the two sizes (computer / phone) and
+the file quality. `make.py` reads it on every run and takes nothing from anywhere else.
+
+- Never pass or hard-code a preference in a story, on a command line or in a copy of the
+  generator. Never copy the generator and edit the copy.
+- When the person asks to change how the videos sound or look ("slower voice", "no music",
+  "bigger captions"), change **that file** in the `Gaurav-Vastranand/claude-plugins`
+  repository (raise `preferences_version`, set `updated`), show them a sample made with it, and
+  open a PR on their Yes. Every later video, from every developer, then uses it.
+- Videos already made are not remade unless they ask.
+
+## 1. Ask, every time
+
+Before the PR of a **new feature** opens (in the "show me what you will put in the PR" step of
+a Task tracker task, or before any `gh pr create` for other work), ask in the language the
+person writes in, exactly this choice:
+
+> Add this to What's New? Yes / No
+
+- Ask for a new screen, button, option, menu or function people will use. Do not ask for a bug
+  fix, a refactor, a text change or backend-only work nobody sees.
+- **No:** open the PR as usual, and say in one line that no What's New video was made.
+- **Yes:** a video is compulsory. Never register a What's New entry without a video, and never
+  replace the video with text or screenshots. If the video cannot be made, stop and say why;
+  do not open the PR as if it had one.
+
+## 2. Which video
+
+- **Platform by repository:** `vastranand-vue` → `"platform": "panel"` (the computer screen
+  only). `Vastranand-adminapp` → `"platform": "app"` (the phone screen only). A feature in both
+  gets two videos, one per platform. Never show a phone in a panel video or a computer in an
+  app video.
+- **Screen keys** (`"screens"`, where the popup opens):
+  - panel: the Vue route name(s) of the screen (`src/features/admin/**/routes.ts`), e.g.
+    `admin-tech-task-tracker`.
+  - app: the `CurrentScreen` pattern(s) (`lib/core/router/app_router.dart`,
+    `lib/core/activity/current_screen.dart`), e.g. `/task-tracker` or
+    `/po-fulfillment/branch-po/:branchId`. A key ending in `*` covers everything that starts
+    with it (`/po-fulfillment/branch-po*`).
+- **One video per PR per screen.** Two or three features for the same screen in this same PR
+  go in **one** video. Another developer's PR for the same screen has its own video: the popup
+  shows them as stories, one by one. `GEN/upload.sh list <screen key>` shows what exists.
+- **`ref`**: `<yyyy-mm-dd>-<screen>-<feature>` in kebab-case, e.g.
+  `2026-12-25-receive-po-box-count`. Never reuse one.
+
+## 3. Write the story
+
+In the feature's repository, on the feature branch, make `whats-new/<ref>/` with:
+
+- `story.json`: what is said, shown and done (shape below; `GEN/example-panel` and
+  `GEN/example-app` are complete working stories).
+- `site/index.html` (plus its own css / js if needed): a **stand-in of the real screen**, drawn
+  from the feature's own code so labels, colours and layout match what people will see. Draw it
+  at the screen size in the preferences (`formats`: panel 1280 x 634, app 390 x 640). Made-up
+  data only: never a real customer's name, phone, address or order.
+- `.gitignore` containing `out/`.
+
+```json
+{
+  "ref": "2026-12-25-receive-po-box-count",
+  "platform": "app",
+  "screens": ["/po-fulfillment/branch-po*"],
+  "where": "Vastranand One · Receive PO",
+  "title": "Receive PO में box की गिनती",
+  "summary": "अब हर box के pieces अलग दिखते हैं",
+  "intro": [{"say": "नमस्ते! रिसीव पी-ओ में, एक नई सुविधा आई है।", "cap": "नमस्ते! <b>Receive PO</b> में एक नई सुविधा आई है।"}],
+  "beats": [
+    {"say": "…", "cap": "…", "acts": [{"do": "hl", "sel": "#count", "label": "नया", "hold": 2.0}]},
+    {"say": "…", "cap": "…", "acts": [{"do": "click", "sel": "#save"}]}
+  ],
+  "outro": [{"say": "तो याद रखिए: … धन्यवाद!", "cap": "याद रखिए: … धन्यवाद!"}]
+}
+```
+
+Rules of a story:
+
+- **Language:** `say` is the spoken Hindi, written in Devanagari the way it should sound,
+  English words too ("क्रिएट टास्क दबाइए"); commas make the voice pause. `cap` is the caption:
+  Hindi, with the words the person sees on the screen kept in English inside `<b>…</b>`.
+  `title` and `summary` are Hindi (they also show in the popup).
+- **Simple and short:** one line = one thing the person does or sees. Between the shortest and
+  longest length in the preferences. Start with one line saying what is new, end with one line
+  that repeats the one thing to remember, then thanks.
+- **No chapters, no "step 1 / step 2", no table of contents.** Only the title card, the screen,
+  and the closing card.
+- **Actions** (`acts`, done while the line is spoken): `click` (`sel`), `hl` highlight
+  (`sel`, `label`, `hold` seconds), `type` (`sel`, `text`), `wait` (`s`), `js` (`code`, run in
+  the stand-in), `keys` (`win`, `mac`, `code`; panel only), `drag` (`sel`, `a`, `b` as
+  fractions of the element). A tap sound, the pointer (cursor on the computer, fingertip on the
+  phone) and the highlight come by themselves. The stand-in may call
+  `parent.__snd('ding')` or `parent.__snd('pop')` for a sound.
+- Write nothing about voice, music, colours or sizes in the story: those are preferences.
+
+## 4. Make it
+
+```bash
+GEN/run.sh whats-new/<ref> --dry      # fast check: every button the story names is on the stand-in
+GEN/run.sh whats-new/<ref>            # the video: whats-new/<ref>/out/<ref>.mp4 (+ .jpg poster, .srt, entry.json)
+GEN/run.sh whats-new/<ref> --listen   # optional: reads each spoken line back, to catch a word said wrongly
+```
+
+The first run on a computer sets the tools up once (a few minutes). Fix every `PROBLEM:` line
+that is not an `over …` timing note, and anything `TOO LONG` / `TOO BIG`, then make it again.
+Look at a few frames of the result yourself before showing it.
+
+## 5. Preview, then confirm
+
+Show the video to the person **right there** in the chat (send the `.mp4` file; say its
+length) and ask:
+
+> Is this video right? Yes / tell me what to change
+
+On a change, edit the story (or, if it is about voice, music, pace or look for all videos, the
+preferences file as above), make it again and show it again. Go on only on a clear Yes.
+
+## 6. With the PR
+
+Only after that Yes:
+
+1. `GEN/upload.sh send whats-new/<ref>`: Core keeps the video as **waiting**; nobody sees it
+   yet. (Uses the Task tracker token, as the Tech tasks section of `~/.claude/CLAUDE.md` says.)
+2. Commit `whats-new/<ref>/` (the story and stand-in, not `out/`) with the feature, so the PR
+   carries the video's script.
+3. In the "what I will put in the PR" summary, list the video: its ref, platform, screens and
+   length.
+4. After the PR opens: `GEN/upload.sh prs <ref> <PR link> [<other linked PR links>…]`, and add
+   to the PR description: `What's New video: <ref> (waiting; shown once the feature is live)`.
+
+## 7. Going live
+
+- A **panel** video goes live by itself once every PR named for it is on `main`.
+- An **app** video never goes live by itself: people only have the feature after the patch or
+  release is out. When the person says it is out (ask, as with a task's app patch), run
+  `GEN/upload.sh live <ref>`.
+- A wrong or outdated video: `GEN/upload.sh off <ref>` on the person's Yes.
+
+Never merge a PR to make a video go live.

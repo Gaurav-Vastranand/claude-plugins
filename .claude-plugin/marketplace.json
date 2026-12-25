@@ -11,6 +11,11 @@
       "name": "task-tracker-watch",
       "source": "./plugins/task-tracker-watch",
       "description": "Vastranand Task tracker: a Watch my tasks button and Claude's task queue in the chat where you set up your Claude"
+    },
+    {
+      "name": "whats-new-video",
+      "source": "./plugins/whats-new-video",
+      "description": "Vastranand What's New: before a feature's PR, makes its short Hindi video (one voice, one theme, from one preferences file) and registers it so each person sees it once on that screen"
     }
   ]
 }

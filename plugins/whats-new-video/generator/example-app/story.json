@@ -1,0 +1,24 @@
+{
+  "ref": "example-app-plus-new-task",
+  "platform": "app",
+  "screens": ["/dashboard"],
+  "where": "Vastranand One · Task tracker",
+  "title": "हर screen पर + बटन",
+  "summary": "Phone से ही tech team को काम दीजिए",
+  "intro": [
+    {"say": "नमस्ते! ऐप में, एक नई सुविधा आई है।", "cap": "नमस्ते! App में एक <b>नई सुविधा</b> आई है।"}
+  ],
+  "beats": [
+    {"say": "अब ऐप की हर स्क्रीन पर, ऊपर, प्लस का बटन है।", "cap": "अब हर screen पर ऊपर <b>+</b> का button है।",
+     "acts": [{"do": "hl", "sel": "#plus", "label": "नया", "hold": 2.2}]},
+    {"say": "कोई काम देना हो, तो प्लस दबाइए।", "cap": "कोई काम देना हो, तो <b>+</b> दबाइए।",
+     "acts": [{"do": "click", "sel": "#plus"}]},
+    {"say": "न्यू टास्क खुल गया। लिखिए, क्या काम है।", "cap": "<b>New task</b> खुल गया। लिखिए, क्या काम है।",
+     "acts": [{"do": "wait", "s": 0.3}, {"do": "type", "sel": "#desc", "text": "Receive PO does not save 12 pieces."}]},
+    {"say": "और, क्रिएट टास्क दबाइए। टास्क बन गया।", "cap": "और <b>Create task</b> दबाइए। Task बन गया!",
+     "acts": [{"do": "click", "sel": "#create"}, {"do": "wait", "s": 0.5}, {"do": "hl", "sel": "#done", "label": "", "hold": 1.6}]}
+  ],
+  "outro": [
+    {"say": "तो याद रखिए: प्लस दबाइए, और काम दीजिए। धन्यवाद!", "cap": "याद रखिए: <b>+</b> दबाइए, और काम दीजिए। धन्यवाद!"}
+  ]
+}
