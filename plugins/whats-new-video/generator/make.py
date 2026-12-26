@@ -3,6 +3,7 @@
     python make.py <story-folder>            the whole video
     python make.py <story-folder> --dry      a fast run without recording: only checks the story
     python make.py <story-folder> --listen   also reads every spoken line back (speech to text)
+    python make.py <story-folder> --new-take the same words spoken again (one more request)
 
 A story folder holds ``story.json`` (what is said, shown and done) and ``site/index.html`` (a
 stand-in of the one screen the feature is on). Everything else -- the voice, the pace, the
@@ -21,7 +22,6 @@ import argparse
 import asyncio
 import base64
 import functools
-import hashlib
 import json
 import os
 import re
@@ -30,23 +30,15 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+import voice as speech
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PREFS_FILE = os.path.join(HERE, "whats-new-video-generator.json")
 REF = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
 ACTS = {"click", "hl", "wait", "type", "js", "keys", "drag"}
 SR = 48000
-TOKEN_FILE = os.path.expanduser("~/.config/vastranand/tt_token")
-AT_ONCE = 3  # lines spoken together: the calls share the same voice account
-RETRY_CODES = {"SPEECH_BUSY", "VOICE_BUSY"}
-
-
-class VoiceError(RuntimeError):
-    """The voice could not speak a line; the message says why, in plain words."""
 
 
 def fail(msg: str):
@@ -75,6 +67,11 @@ def load(story_dir: str) -> tuple[dict, dict]:
         for b in story.get(part, []):
             if not b.get("say") or not b.get("cap"):
                 fail(f'every line in "{part}" needs "say" (spoken Hindi) and "cap" (caption)')
+            odd = [m for m in re.findall(r"<[^>]*>?", b["say"]) if m not in speech.PAUSES]
+            if odd or not speech.plain(b["say"]):
+                fail(f'"say" may carry only {" and ".join(speech.PAUSES)}, and needs words: {b["say"]!r}')
+            if not isinstance(b.get("tone", ""), str) or len(b.get("tone", "")) > 80:
+                fail(f'"tone" is a few English words on how the line is said: {b["say"]!r}')
             for a in b.get("acts", []):
                 if a.get("do") not in ACTS:
                     fail(f'unknown action {a.get("do")!r}; use one of {sorted(ACTS)}')
@@ -87,18 +84,15 @@ def load(story_dir: str) -> tuple[dict, dict]:
 
 
 def segments(prefs: dict, story: dict) -> list[dict]:
-    pace, voice = prefs["pace"], prefs["voice"]
-
     def beat(b: dict, card: bool) -> dict:
         say = b["say"]
-        for word, spoken in voice["say_it_this_way"].items():
+        for word, spoken in prefs["voice"]["say_it_this_way"].items():
             say = re.sub(rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z])", spoken, say)
         return {
             "say": say,
+            "tone": b.get("tone", ""),
             "cap": b["cap"],
             "acts": [] if card else list(b.get("acts", [])),
-            "pause": float(b.get("pause", pace["pause_after_line"])),
-            "speed": voice["card_speed"] if card else voice["speed"],
         }
 
     segs = []
@@ -113,88 +107,13 @@ def segments(prefs: dict, story: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------- the voice
-def ask_voice(text: str, name: str, speed: float) -> tuple[bytes, float]:
-    """One line spoken in our voice, asked of Core with the Task tracker token (as upload.sh):
-    the voice's own key stays on our server. The WAV and what it cost in rupees; the same
-    words are paid for once."""
-    api = os.environ.get("VASTRA_TT_API", "https://api.vastranand.com/v1/tech-tasks")
-    token = os.environ.get("VASTRA_TT_TOKEN", "").strip()
-    if not token and os.path.exists(TOKEN_FILE):
-        token = open(TOKEN_FILE, encoding="utf-8").read().strip()
-    if not token:
-        raise VoiceError("no Task tracker token (see the Tech tasks section of ~/.claude/CLAUDE.md: Token first)")
-    body = {"text": text, "voice": name, "speed": round(speed * 100)}
-    request = urllib.request.Request(
-        f"{api}/whats-new/speech",
-        data=json.dumps(body).encode(),
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "whats-new-video"},
-    )
-    for wait in (3, 8, None):  # a busy voice service, or the network: twice more
-        try:
-            with urllib.request.urlopen(request, timeout=120) as answer:
-                clip = json.load(answer)["data"]
-            with urllib.request.urlopen(clip["url"], timeout=60) as audio:  # a signed link: no token
-                return audio.read(), float(clip["cost_inr"]) if clip["is_new"] else 0.0
-        except urllib.error.HTTPError as exc:
-            try:
-                detail = json.load(exc).get("detail")
-            except ValueError:
-                detail = None
-            said = detail if isinstance(detail, dict) else {}
-            why = f'{said.get("message") or "the voice was refused"} ({said.get("code") or exc.code})'
-            if exc.code < 500 and said.get("code") not in RETRY_CODES:
-                raise VoiceError(why) from None
-        except (OSError, ValueError, KeyError) as exc:
-            why = f"no answer from the voice ({type(exc).__name__})"
-        if wait is None:
-            raise VoiceError(why)
-        time.sleep(wait)
-    raise AssertionError("unreachable")
-
-
-def speak(prefs: dict, segs: list[dict], out: str) -> None:
-    import io
-
-    import numpy as np
-    import soundfile as sf
-
-    v = prefs["voice"]
-    if v["engine"] != "vastranand":
-        fail(f'voice engine {v["engine"]!r} is not built in (only "vastranand": our own voice, through Core)')
-    os.makedirs(f"{out}/lines", exist_ok=True)
-    beats = [b for s in segs for b in s["beats"]]
-    new = {}
-    for b in beats:
-        h = hashlib.md5(f'{v["engine"]}|{v["name"]}|{b["speed"]}|{b["say"]}'.encode()).hexdigest()[:12]
-        b["f"] = f"{out}/lines/{h}.wav"
-        if not os.path.exists(b["f"]):
-            new[b["f"]] = b
-
-    def one(f: str, b: dict) -> float:
-        audio, paid = ask_voice(b["say"], v["name"], b["speed"])
-        a, sr = sf.read(io.BytesIO(audio))
-        a = a if a.ndim == 1 else a.mean(axis=1)
-        loud = np.where(np.abs(a) > 0.01)[0]
-        if not len(loud):
-            raise VoiceError(f'no sound came for "{b["say"]}"')
-        # trim the silence at both ends
-        a = a[max(0, loud[0] - sr // 40) : loud[-1] + sr // 10]
-        sf.write(f"{f}.part", a, sr, format="WAV")  # kept at once: a later line's failure loses nothing
-        os.replace(f"{f}.part", f)
-        return paid
-
-    if new:
-        pool = ThreadPoolExecutor(AT_ONCE)
-        try:
-            cost = sum(job.result() for job in as_completed([pool.submit(one, f, b) for f, b in new.items()]))
-        except VoiceError as exc:
-            pool.shutdown(cancel_futures=True)  # the lines not asked yet are not asked
-            fail(f"the voice could not speak: {exc}. No video was made.")
-        pool.shutdown()
-        print(f'voice: {len(new)} new line(s) spoken by {v["name"]}, ₹{cost:.2f}')
-    for b in beats:
-        d, sr = sf.read(b["f"])
-        b["d"] = round(len(d) / sr, 3)
+def speak(prefs: dict, segs: list[dict], out: str, new_take: bool = False) -> None:
+    if prefs["voice"]["engine"] != "gemini":
+        fail(f'voice engine {prefs["voice"]["engine"]!r} is not built in (only "gemini")')
+    try:
+        speech.speak(prefs, [b for s in segs for b in s["beats"]], out, new_take)
+    except speech.VoiceError as exc:
+        fail(f"the voice could not speak: {exc}. No video was made.")
 
 
 def estimate(prefs: dict, segs: list[dict]) -> float:
@@ -349,7 +268,7 @@ def mix(prefs: dict, story: dict, story_dir: str, segs: list[dict], run: dict) -
     for e in lines:
         a, sr = sf.read(os.path.join(story_dir, e["f"]))
         a = resample_poly(a, SR, sr) if sr != SR else a
-        a = a / (np.max(np.abs(a)) + 1e-9) * prefs["voice"]["level"]
+        a = a * prefs["voice"]["level"]  # the take has one loudness already: its highs and lows stay
         put(voice, a, e["t"] + 0.04)
 
     # ---- the sounds
@@ -527,7 +446,7 @@ def listen(story_dir: str, segs: list[dict]) -> None:
             m = int(len(d) * 16000 / sr)
             a = np.interp(np.linspace(0, len(d) - 1, m), np.arange(len(d)), d).astype("float32")
             heard = " ".join(x.text for x in model.transcribe(a, language="hi", beam_size=5)[0])
-            print(f"  said : {b['say']}\n  heard: {heard.strip()}\n")
+            print(f"  said : {speech.plain(b['say'])}\n  heard: {heard.strip()}\n")
 
 
 def main() -> None:
@@ -535,6 +454,7 @@ def main() -> None:
     ap.add_argument("story")
     ap.add_argument("--dry", action="store_true", help="fast run, no recording: checks the story only")
     ap.add_argument("--listen", action="store_true", help="read each spoken line back with speech to text")
+    ap.add_argument("--new-take", action="store_true", help="have the same words spoken again (one more request)")
     args = ap.parse_args()
     story_dir = os.path.abspath(args.story)
     prefs, story = load(story_dir)
@@ -544,7 +464,7 @@ def main() -> None:
     cwd = os.getcwd()
     os.chdir(story_dir)
     try:
-        speak(prefs, segs, "out")
+        speak(prefs, segs, "out", args.new_take)
     finally:
         os.chdir(cwd)
     total = estimate(prefs, segs)

@@ -14,7 +14,7 @@ The generator is the `generator/` folder two levels above this file
 
 ## The one preferences file
 
-`GEN/whats-new-video-generator.json` holds **every** preference: the voice and its speed, how
+`GEN/whats-new-video-generator.json` holds **every** preference: the voice, how
 words are said, the pace and the longest length, captions, the tap and other sounds, the
 music, the colours and fonts, the brand lines, the cards, the two sizes (computer / phone) and
 the file quality. `make.py` reads it on every run and takes nothing from anywhere else.
@@ -81,12 +81,12 @@ In the feature's repository, on the feature branch, make `whats-new/<ref>/` with
   "where": "Vastranand One · Receive PO",
   "title": "Receive PO में box की गिनती",
   "summary": "अब हर box के pieces अलग दिखते हैं",
-  "intro": [{"say": "नमस्ते! रिसीव पी-ओ में, एक नई सुविधा आई है।", "cap": "नमस्ते! <b>Receive PO</b> में एक नई सुविधा आई है।"}],
+  "intro": [{"say": "नमस्ते! <short pause> रिसीव पी-ओ में एक नई सुविधा आई है। <long pause>", "tone": "warm and friendly, a little excited", "cap": "नमस्ते! <b>Receive PO</b> में एक नई सुविधा आई है।"}],
   "beats": [
-    {"say": "…", "cap": "…", "acts": [{"do": "hl", "sel": "#count", "label": "नया", "hold": 2.0}]},
-    {"say": "…", "cap": "…", "acts": [{"do": "click", "sel": "#save"}]}
+    {"say": "…", "tone": "pleased, sharing good news", "cap": "…", "acts": [{"do": "hl", "sel": "#count", "label": "नया", "hold": 2.0}]},
+    {"say": "…", "tone": "clear, friendly, explaining", "cap": "…", "acts": [{"do": "click", "sel": "#save"}]}
   ],
-  "outro": [{"say": "तो याद रखिए: … धन्यवाद!", "cap": "याद रखिए: … धन्यवाद!"}]
+  "outro": [{"say": "तो याद रखिए, … <short pause> धन्यवाद!", "tone": "confident and warm, closing", "cap": "याद रखिए: … धन्यवाद!"}]
 }
 ```
 
@@ -103,9 +103,18 @@ Rules of a story:
   - A comma only where a person really pauses; never one after every few words.
   - Say what it means for them ("अब राउंड बंद करने की ज़रूरत नहीं है"), not a slogan, a
     headline or an advertisement. At most one exclamation mark, on the greeting.
-  - A thought that needs two short sentences stays in one line: every line is spoken on its
-    own, so cutting a sentence across two lines breaks its tone.
-  - The voice is Ankit's, a man: "मैं दिखाता हूँ", never "दिखाती हूँ".
+  - The voice is a man's: "मैं दिखाता हूँ", never "दिखाती हूँ".
+- **Direct the voice** (owner, 26 Dec 2026: where to stop, where to be excited, where to go
+  slow). Gemini speaks the whole script in one take and follows your directions, so first read
+  the whole script as one talk, decide what each line is *for*, then give it:
+  - `tone`: how that line is said, in 2 to 6 English words. Good news: "pleased, sharing good
+    news". A tap to make: "clear, friendly, explaining". A number, a rule or a warning: "slower,
+    careful explaining". The last line: "confident and warm, closing". Give neighbours that do
+    the same job the same words, and change the tone only where the meaning changes; a tone
+    never names an age, a sex or an accent.
+  - `<short pause>` after a greeting, before the point, or between "do this" and "this
+    happens"; `<long pause>` at the end of a line that closes a topic. No other mark is allowed,
+    and most lines need none: the voice pauses between lines by itself.
 - **Simple and short:** one line = one thing the person does or sees. Between the shortest and
   longest length in the preferences. Start with one line saying what is new, end with one line
   that repeats the one thing to remember, then thanks.
@@ -117,7 +126,8 @@ Rules of a story:
   fractions of the element). A tap sound, the pointer (cursor on the computer, fingertip on the
   phone) and the highlight come by themselves. The stand-in may call
   `parent.__snd('ding')` or `parent.__snd('pop')` for a sound.
-- Write nothing about voice, music, colours or sizes in the story: those are preferences.
+- Which voice, the music, the colours and the sizes are preferences: never in the story. Only
+  `tone` and the pauses are the script's own.
 
 ## 4. Make it
 
@@ -125,12 +135,23 @@ Rules of a story:
 GEN/run.sh whats-new/<ref> --dry      # fast check: every button the story names is on the stand-in
 GEN/run.sh whats-new/<ref>            # the video: whats-new/<ref>/out/<ref>.mp4 (+ .jpg poster, .srt, entry.json)
 GEN/run.sh whats-new/<ref> --listen   # optional: reads each spoken line back, to catch a word said wrongly
+GEN/run.sh whats-new/<ref> --new-take # the same words spoken again, when a line came out wrong
+GEN/run.sh --keys                     # the screen where the person puts their Gemini key(s)
 ```
 
-The first run on a computer sets the tools up once (a few minutes). The voice comes from our
-own server with the Task tracker token; each new line is paid for (about ₹1 a video), a line
-already spoken is not. `STOP: the voice could not speak` says why (the day's voice budget used
-up, no credit, no answer): tell the person and try later; never use another voice instead. Fix every `PROBLEM:` line
+The first run on a computer sets the tools up once (a few minutes). **Every take is one request
+of a small free daily limit** (about 10): finish all the words, tones and pauses before the first
+run; a run with nothing changed in them asks nothing. Any change to them is a new take of the
+whole script, and every line may then sound a little different.
+
+- `no Gemini key on this computer yet`: run `GEN/run.sh --keys` for the person; they make the key
+  at aistudio.google.com/apikey and put it in that screen themselves. Never ask for a key in the
+  chat, never read or print the key files.
+- `limit used up`: with a second key saved it is asked by itself. When both are used up, tell the
+  person when it starts again; never use another voice instead.
+- `CHECK THE VOICE`: run with `--listen`, and make a new take if a line was not said.
+
+Fix every `PROBLEM:` line
 that is not an `over …` timing note, and anything `TOO LONG` / `TOO BIG`, then make it again.
 Look at a few frames of the result yourself before showing it.
 

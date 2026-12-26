@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Make one What's New video:  run.sh <story-folder> [--dry] [--listen]
+# Make one What's New video:  run.sh <story-folder> [--dry] [--listen] [--new-take]
+# The Gemini keys:            run.sh --keys   (a screen to put them in)   run.sh --keys --check
 # The first run sets up the tools once (a Python environment and a browser) under
-# ~/.cache/vastranand/whats-new-video. The voice is asked of our own server with the Task
-# tracker token. Every preference comes from whats-new-video-generator.json next to this file.
+# ~/.cache/vastranand/whats-new-video. The voice is Google Gemini's, with the keys
+# saved on this computer. Every preference comes from whats-new-video-generator.json next to this file.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "${1:-}" = "--keys" ]; then  # needs none of the video tools
+  shift
+  exec python3 "$HERE/keys.py" "$@"
+fi
 HOME_DIR="${WHATS_NEW_VIDEO_HOME:-$HOME/.cache/vastranand/whats-new-video}"
 VENV="$HOME_DIR/venv"
 STAMP="$HOME_DIR/ready-$(sha256sum "$HERE/requirements.txt" | cut -c1-12)"

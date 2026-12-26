@@ -1,6 +1,6 @@
 {
   "about": "What's New video generator: every preference of the videos lives in this one file. make.py reads it on every run and takes nothing from anywhere else, so all videos share one voice and one theme. To change a preference, change it here (in a PR to this repository) and nowhere else.",
-  "preferences_version": 2,
+  "preferences_version": 3,
   "updated": "26 Dec 2026",
 
   "language": {
@@ -9,11 +9,10 @@
   },
 
   "voice": {
-    "about": "Ankit, the voice of our calls, in Hindi. Asked of our own server (Core, with the Task tracker token); about 1 rupee a video. He speaks as a man.",
-    "engine": "vastranand",
-    "name": "ankit",
-    "speed": 1.0,
-    "card_speed": 1.0,
+    "about": "Achird, a friendly man's voice of Google Gemini, in Hindi (owner, 26 Dec 2026). The whole script is spoken in one take, each line in its own tone. Free up to Google's daily limit.",
+    "engine": "gemini",
+    "model": "gemini-3.8-flash-tts",
+    "name": "Achird",
     "level": 0.7,
     "say_it_this_way": {
       "PO": "पी-ओ",
@@ -27,7 +26,8 @@
   },
 
   "pace": {
-    "pause_after_line": 0.45,
+    "shortest_pause": 0.12,
+    "longest_pause": 1.2,
     "shortest_seconds": 20,
     "longest_seconds": 90,
     "typing_chars_per_second": 30
