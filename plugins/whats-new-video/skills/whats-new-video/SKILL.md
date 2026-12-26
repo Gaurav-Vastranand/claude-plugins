@@ -93,9 +93,19 @@ In the feature's repository, on the feature branch, make `whats-new/<ref>/` with
 Rules of a story:
 
 - **Language:** `say` is the spoken Hindi, written in Devanagari the way it should sound,
-  English words too ("क्रिएट टास्क दबाइए"); commas make the voice pause. `cap` is the caption:
+  English words too ("क्रिएट टास्क दबाइए"). `cap` is the caption:
   Hindi, with the words the person sees on the screen kept in English inside `<b>…</b>`.
   `title` and `summary` are Hindi (they also show in the popup).
+- **It must sound like a colleague talking** (owner, 26 Dec 2026: the first videos sounded
+  put on). Read each `say` aloud before you keep it:
+  - Whole, ordinary sentences, as one person explains something to another. Not "वेयरहाउस की
+    लिस्ट भी, अब स्टोर जैसी, लाइव है।" but "वेयरहाउस की लिस्ट भी अब स्टोर की तरह लाइव रहती है।"
+  - A comma only where a person really pauses; never one after every few words.
+  - Say what it means for them ("अब राउंड बंद करने की ज़रूरत नहीं है"), not a slogan, a
+    headline or an advertisement. At most one exclamation mark, on the greeting.
+  - A thought that needs two short sentences stays in one line: every line is spoken on its
+    own, so cutting a sentence across two lines breaks its tone.
+  - The voice is Ankit's, a man: "मैं दिखाता हूँ", never "दिखाती हूँ".
 - **Simple and short:** one line = one thing the person does or sees. Between the shortest and
   longest length in the preferences. Start with one line saying what is new, end with one line
   that repeats the one thing to remember, then thanks.
@@ -117,7 +127,10 @@ GEN/run.sh whats-new/<ref>            # the video: whats-new/<ref>/out/<ref>.mp4
 GEN/run.sh whats-new/<ref> --listen   # optional: reads each spoken line back, to catch a word said wrongly
 ```
 
-The first run on a computer sets the tools up once (a few minutes). Fix every `PROBLEM:` line
+The first run on a computer sets the tools up once (a few minutes). The voice comes from our
+own server with the Task tracker token; each new line is paid for (about ₹1 a video), a line
+already spoken is not. `STOP: the voice could not speak` says why (the day's voice budget used
+up, no credit, no answer): tell the person and try later; never use another voice instead. Fix every `PROBLEM:` line
 that is not an `over …` timing note, and anything `TOO LONG` / `TOO BIG`, then make it again.
 Look at a few frames of the result yourself before showing it.
 

@@ -22,5 +22,9 @@ Install:
 claude plugin install whats-new-video --marketplace Gaurav-Vastranand/claude-plugins
 ```
 
-The first video on a computer sets the tools up once (Python environment, the Hindi voice
-model, a browser: about 3 GB under `~/.cache/vastranand/whats-new-video`).
+The first video on a computer sets the tools up once (a Python environment and a browser, under
+`~/.cache/vastranand/whats-new-video`).
+
+The voice is **Ankit's**, the one our calls use. Its key is never on a developer's computer: the
+generator asks Core (`POST /v1/tech-tasks/whats-new/speech`) with the Task tracker token. A video
+costs about ₹1; the same line is paid for once.

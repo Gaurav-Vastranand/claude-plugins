@@ -1,6 +1,4 @@
 # What the generator needs (the versions the first videos were made with, or newer).
-kokoro>=0.9.4
-misaki>=0.9.4
 soundfile>=0.14
 numpy>=2
 scipy>=1.14

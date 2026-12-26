@@ -30,6 +30,9 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +40,13 @@ PREFS_FILE = os.path.join(HERE, "whats-new-video-generator.json")
 REF = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
 ACTS = {"click", "hl", "wait", "type", "js", "keys", "drag"}
 SR = 48000
+TOKEN_FILE = os.path.expanduser("~/.config/vastranand/tt_token")
+AT_ONCE = 3  # lines spoken together: the calls share the same voice account
+RETRY_CODES = {"SPEECH_BUSY", "VOICE_BUSY"}
+
+
+class VoiceError(RuntimeError):
+    """The voice could not speak a line; the message says why, in plain words."""
 
 
 def fail(msg: str):
@@ -103,32 +113,88 @@ def segments(prefs: dict, story: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------- the voice
+def ask_voice(text: str, name: str, speed: float) -> tuple[bytes, float]:
+    """One line spoken in our voice, asked of Core with the Task tracker token (as upload.sh):
+    the voice's own key stays on our server. The WAV and what it cost in rupees; the same
+    words are paid for once."""
+    api = os.environ.get("VASTRA_TT_API", "https://api.vastranand.com/v1/tech-tasks")
+    token = os.environ.get("VASTRA_TT_TOKEN", "").strip()
+    if not token and os.path.exists(TOKEN_FILE):
+        token = open(TOKEN_FILE, encoding="utf-8").read().strip()
+    if not token:
+        raise VoiceError("no Task tracker token (see the Tech tasks section of ~/.claude/CLAUDE.md: Token first)")
+    body = {"text": text, "voice": name, "speed": round(speed * 100)}
+    request = urllib.request.Request(
+        f"{api}/whats-new/speech",
+        data=json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "whats-new-video"},
+    )
+    for wait in (3, 8, None):  # a busy voice service, or the network: twice more
+        try:
+            with urllib.request.urlopen(request, timeout=120) as answer:
+                clip = json.load(answer)["data"]
+            with urllib.request.urlopen(clip["url"], timeout=60) as audio:  # a signed link: no token
+                return audio.read(), float(clip["cost_inr"]) if clip["is_new"] else 0.0
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = json.load(exc).get("detail")
+            except ValueError:
+                detail = None
+            said = detail if isinstance(detail, dict) else {}
+            why = f'{said.get("message") or "the voice was refused"} ({said.get("code") or exc.code})'
+            if exc.code < 500 and said.get("code") not in RETRY_CODES:
+                raise VoiceError(why) from None
+        except (OSError, ValueError, KeyError) as exc:
+            why = f"no answer from the voice ({type(exc).__name__})"
+        if wait is None:
+            raise VoiceError(why)
+        time.sleep(wait)
+    raise AssertionError("unreachable")
+
+
 def speak(prefs: dict, segs: list[dict], out: str) -> None:
+    import io
+
     import numpy as np
     import soundfile as sf
 
     v = prefs["voice"]
-    if v["engine"] != "kokoro":
-        fail(f'voice engine {v["engine"]!r} is not built in (only "kokoro")')
+    if v["engine"] != "vastranand":
+        fail(f'voice engine {v["engine"]!r} is not built in (only "vastranand": our own voice, through Core)')
     os.makedirs(f"{out}/lines", exist_ok=True)
-    pipe = None
-    for s in segs:
-        for b in s["beats"]:
-            h = hashlib.md5(f'kokoro{v["name"]}{b["speed"]}{b["say"]}'.encode()).hexdigest()[:12]
-            f = f"{out}/lines/{h}.wav"
-            if not os.path.exists(f):
-                if pipe is None:
-                    from kokoro import KPipeline
+    beats = [b for s in segs for b in s["beats"]]
+    new = {}
+    for b in beats:
+        h = hashlib.md5(f'{v["engine"]}|{v["name"]}|{b["speed"]}|{b["say"]}'.encode()).hexdigest()[:12]
+        b["f"] = f"{out}/lines/{h}.wav"
+        if not os.path.exists(b["f"]):
+            new[b["f"]] = b
 
-                    pipe = KPipeline(lang_code=v["lang_code"], repo_id=v["model"])
-                parts = [np.asarray(r.audio) for r in pipe(b["say"], voice=v["name"], speed=b["speed"])]
-                a = np.concatenate(parts)
-                loud = np.where(np.abs(a) > 0.01)[0]
-                if len(loud):  # trim the silence at both ends
-                    a = a[max(0, loud[0] - 600) : loud[-1] + 2400]
-                sf.write(f, a, 24000)
-            d, sr = sf.read(f)
-            b["f"], b["d"] = f"out/lines/{h}.wav", round(len(d) / sr, 3)
+    def one(f: str, b: dict) -> float:
+        audio, paid = ask_voice(b["say"], v["name"], b["speed"])
+        a, sr = sf.read(io.BytesIO(audio))
+        a = a if a.ndim == 1 else a.mean(axis=1)
+        loud = np.where(np.abs(a) > 0.01)[0]
+        if not len(loud):
+            raise VoiceError(f'no sound came for "{b["say"]}"')
+        # trim the silence at both ends
+        a = a[max(0, loud[0] - sr // 40) : loud[-1] + sr // 10]
+        sf.write(f"{f}.part", a, sr, format="WAV")  # kept at once: a later line's failure loses nothing
+        os.replace(f"{f}.part", f)
+        return paid
+
+    if new:
+        pool = ThreadPoolExecutor(AT_ONCE)
+        try:
+            cost = sum(job.result() for job in as_completed([pool.submit(one, f, b) for f, b in new.items()]))
+        except VoiceError as exc:
+            pool.shutdown(cancel_futures=True)  # the lines not asked yet are not asked
+            fail(f"the voice could not speak: {exc}. No video was made.")
+        pool.shutdown()
+        print(f'voice: {len(new)} new line(s) spoken by {v["name"]}, ₹{cost:.2f}')
+    for b in beats:
+        d, sr = sf.read(b["f"])
+        b["d"] = round(len(d) / sr, 3)
 
 
 def estimate(prefs: dict, segs: list[dict]) -> float:
