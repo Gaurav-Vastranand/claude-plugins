@@ -2,7 +2,7 @@
 # Tell Core about a What's New video (the Task tracker's personal token; the token is never printed).
 #   upload.sh send <story-folder>        upload out/<ref>.mp4 and its poster: the entry waits, nobody sees it yet
 #   upload.sh prs  <ref> <PR link>...    name the PR(s) it belongs to (a panel video goes live once they are on main)
-#   upload.sh live <ref>                 show it to people now (a mobile app video: after its patch or release is out)
+#   upload.sh live <ref>                 show it to people now (never needed for an app video whose feature needs an app update)
 #   upload.sh off  <ref>                 withdraw it
 #   upload.sh list [screen key]          what is already made
 set -euo pipefail
@@ -23,6 +23,8 @@ for k in ("ref", "platform", "title", "summary", "duration_seconds"):
     print(f"{k}={str(e[k]).replace(chr(10), ' ')}")
 for s in e["screens"]:
     print(f"screens={s}")
+if e["platform"] == "app":
+    print(f"needs_app_update={str(e.get('needs_app_update', True)).lower()}")
 PY
 )
     ref="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["ref"])' "$entry")"
