@@ -1,0 +1,255 @@
+// The Work tracker's part of the plugin (owner, 26 Dec 2026): every chat's work reports itself.
+//
+// Nobody adds work by hand. The first time this chat's Claude changes a file of a Vastranand
+// repository (or starts a Task tracker task), the chat's work appears under Ongoing; its
+// `gh pr create` moves it to Waiting for PR live; Core moves it to Testing when the PRs are
+// live. When Claude stops for the person's answer the work says "Needs your input", and after
+// a minute without one their phone is told. The "## Tech tasks" block in ~/.claude/CLAUDE.md
+// gives the work its title and says what only Claude can know.
+//
+// Sent, with the person's own tracker token and only to the tracker's API: this chat's id, the
+// repository and branch names, the task's code, the PR links, how long Claude worked, and
+// that it waits. Never a file, a prompt, an answer or a command.
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import type { ChatWork } from '../types'
+
+export const API = 'https://api.vastranand.com/v1/tech-tasks'
+const OWNERS = ['houseofvastranand', 'techvastranand']
+// The repositories moved to Houseofvastranand; older checkouts still name these owners.
+const OLD_OWNERS = ['miraiminds', 'sek-miraiminds', 'app-vastranand']
+const TELL_PHONE_AFTER_MS = 60_000
+const REFRESH_EVERY_MS = 300_000
+// The desktop app's "next step" box: its `ask` is a question to the person.
+const WRAP_UP = 'mcp__ccd_turn__wrap_up'
+const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit']
+
+const work = atom({ plugin: 'task-tracker-watch', key: 'work' } as const, null as ChatWork | null, {
+  shape: 'work-1',
+})
+
+/** The person's tracker token: $VASTRA_TT_TOKEN, else the file the setup prompt saved it in. */
+export async function tokenOf($: EngineInterface): Promise<string> {
+  let token = ((await $.env.get('VASTRA_TT_TOKEN')) ?? '').trim()
+  const home = await $.env.get('HOME')
+  // tt_token is where the setup prompt keeps it; tt-token is an older place.
+  for (const name of ['tt_token', 'tt-token']) {
+    if (token || !home) break
+    token = await $.fs
+      .read(`${home}/.config/vastranand/${name}`)
+      .then(t => (typeof t === 'string' ? t.trim() : ''))
+      .catch(() => '')
+  }
+  return token
+}
+
+/** Owner and repository of a GitHub remote, when it is one of ours. */
+export const ourRepo = (remote: string): string | null => {
+  const m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\s*$/i.exec(remote.trim())
+  const owner = (m?.[1] ?? '').toLowerCase()
+  const repo = m?.[2] ?? null
+  const isOurs = OWNERS.includes(owner) || (OLD_OWNERS.includes(owner) && /^vastranand-/i.test(repo ?? ''))
+  return isOurs ? repo : null
+}
+
+/** The pull requests a `gh pr create` printed (never one merely mentioned by another command). */
+export const createdPrs = (command: string, output: string): string[] => {
+  if (!/\bgh\s+pr\s+create\b/.test(command)) return []
+  const found = output.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g) ?? []
+  return [...new Set(found)].filter(url => OWNERS.includes((url.split('/')[3] ?? '').toLowerCase()))
+}
+
+/** The task a tracker call has just started ("do TT-1042", step 2). */
+export const startedTask = (command: string): string | null =>
+  command.includes('in_progress') ? (/\/tech-tasks\/(TT-\d+(?:-\d+)*)\/status\b/i.exec(command)?.[1]?.toUpperCase() ?? null) : null
+
+/** A shell command that may change files (sed -i, a heredoc, `>`, a script) or starts a branch. */
+export const mayChangeFiles = (command: string): boolean =>
+  /\bsed\s+(?:-\w+\s+)*-i|<<|>|\btee\b|\b(?:patch|mv|cp|rm)\b|\bpython3?\b|\bnode\b|\bgit\s+(?:commit|apply|mv|rm)\b/.test(command)
+
+/** The folder a shell command worked in: its last absolute `cd`, else the session's own. */
+export const folderOf = (command: string): string | null => {
+  const all = [...command.matchAll(/(?:^|[\n;&|(]\s*)cd\s+(['"]?)(\/[^'"\n;&|)]+)\1/g)]
+  return all.pop()?.[2]?.trim() ?? null
+}
+
+/** The answer ends by asking the person something. */
+export const asksPerson = (answer: string): boolean => {
+  const last = answer.trim().split(/\n\s*\n/).pop() ?? ''
+  return /[?？]["'”’)*_\s]*$/.test(last) || /\bYes\s*\/\s*No\b/i.test(last)
+}
+
+const COLUMN: Record<ChatWork['status'], string> = {
+  ongoing: 'in Ongoing',
+  waiting: 'in Waiting for PR live',
+  testing: 'in Testing. Test it now',
+  live: 'tested and in Live work',
+}
+
+/** The line above the prompt. */
+export const workLine = (w: ChatWork): string => {
+  const task = w.taskCode ? ` (${w.taskCode})` : ''
+  if (w.needsInput) return `Work tracker: ${w.code}${task} needs your input.`
+  const prs = w.status === 'waiting' && w.prs ? `. ${w.prs} ${w.prs === 1 ? 'PR' : 'PRs'} open` : ''
+  return `Work tracker: ${w.code}${task} is ${COLUMN[w.status]}${prs}.`
+}
+
+type Row = {
+  code?: string
+  task_code?: string | null
+  status?: ChatWork['status']
+  prs?: unknown[]
+  needs_input?: string | null
+}
+const toWork = (row: Row | null | undefined): ChatWork | null =>
+  row?.code
+    ? {
+        code: row.code,
+        taskCode: row.task_code ?? null,
+        status: row.status ?? 'ongoing',
+        prs: row.prs?.length ?? 0,
+        needsInput: !!row.needs_input,
+      }
+    : null
+
+type ToolCall = { tool: string }
+type ToolAnswer = { deny?: string; isError?: boolean; text?: string }
+
+// What this chat already reported: a repository and branch, or a task, goes once.
+const reported = new Set<string>()
+// One call at a time, in order: a PR never overtakes the start of its work.
+let line: Promise<unknown> = Promise.resolve()
+// Counts up at each stop and each answer, so a late timer knows it is out of date.
+let stop = 0
+let isWaiting = false
+// This turn's wrap-up box asks the person something (its closing message may not).
+let boxAsks = false
+
+function send($: EngineInterface, path: string, body?: Record<string, unknown>): Promise<unknown> {
+  line = line
+    .then(async () => {
+      const token = await tokenOf($)
+      if (!token) return
+      const session = await $.session.id()
+      const res = await $.http.fetch(body ? `${API}/work${path}` : `${API}/work/session/${session}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        ...(body ? { body: JSON.stringify({ session, ...body }) } : {}),
+        timeoutMs: 15_000,
+      })
+      // 404: a server without the Work tracker. Anything refused: the next report tries again.
+      if (!res.ok) return
+      const data = JSON.parse(res.text)?.data as (Row & { work?: Row | null }) | null
+      const got = toWork(data && 'work' in data ? data.work : data)
+      await update($, work, () => got)
+    })
+    .catch(() => undefined) // offline: never the person's problem
+  return line
+}
+
+async function once($: EngineInterface, key: string, body: Record<string, unknown>): Promise<void> {
+  if ((await read($, work))?.status === 'live') reported.clear() // tested: what comes now is new work
+  if (reported.has(key)) return
+  reported.add(key)
+  await send($, '', body)
+  if (!(await read($, work))) reported.delete(key) // not taken: try again at the next change
+}
+
+async function git($: EngineInterface, dir: string | null, ...args: string[]): Promise<string> {
+  const out = await $.process.run(['git', ...(dir ? ['-C', dir] : []), ...args], { timeoutMs: 5_000 })
+  return out.exitCode === 0 ? out.stdout.trim() : ''
+}
+
+/** A file changed in [dir] (null: the session's folder): this chat works on that repository. */
+async function changedIn($: EngineInterface, dir: string | null): Promise<void> {
+  const repo = ourRepo(await git($, dir, 'remote', 'get-url', 'origin'))
+  if (!repo) return
+  const branch = await git($, dir, 'branch', '--show-current')
+  await once($, `${repo}@${branch}`, { repos: [repo], ...(branch ? { branch } : {}) })
+}
+
+/** Did the command that began at [since] change a file git sees there? A dirty folder alone is no work. */
+async function commandChanged($: EngineInterface, dir: string | null, since: number): Promise<boolean> {
+  const top = await git($, dir, 'rev-parse', '--show-toplevel')
+  if (!top) return false
+  const last = Number(await git($, dir, 'log', '-1', '--format=%ct')) * 1000
+  if (last && last >= since - 1000) return true // it committed
+  const files = (await git($, top, '-c', 'core.quotepath=off', 'ls-files', '-mo', '--exclude-standard')).split('\n')
+  for (const file of files.filter(Boolean).slice(0, 80)) {
+    const stat = await $.fs.stat(`${top}/${file}`).catch(() => null)
+    if (stat && stat.mtimeMs >= since - 1000) return true
+  }
+  return false
+}
+
+async function waits($: EngineInterface, kind: 'question' | 'permission'): Promise<void> {
+  const now = await read($, work)
+  if (isWaiting || !now || now.status === 'live') return
+  isWaiting = true
+  const mine = ++stop
+  void send($, '/input', { waiting: true, kind })
+  $.clock.after(TELL_PHONE_AFTER_MS, () => {
+    if (isWaiting && stop === mine) void send($, '/input', { waiting: true, kind, push: true })
+  })
+}
+function answered($: EngineInterface): void {
+  if (!isWaiting) return
+  isWaiting = false
+  stop += 1
+  void send($, '/input', { waiting: false })
+}
+
+/** This chat's work, read while drawing (a change draws the line again). */
+export async function readWork($: EngineInterface): Promise<ChatWork | null> {
+  return read($, work)
+}
+
+/** The session began (or the plugin loaded again): what is this chat's work now? */
+export function chatStarted($: EngineInterface): void {
+  void send($, '').then(async () => {
+    isWaiting = !!(await read($, work))?.needsInput
+  })
+  $.clock.every(REFRESH_EVERY_MS, () => {
+    void read($, work).then(w => (w && w.status !== 'live' ? send($, '') : undefined))
+  })
+}
+
+/** A tool ran: a changed file, a started task or an opened PR is reported. */
+export async function toolRan($: EngineInterface, e: ToolCall, result: ToolAnswer, since: number): Promise<void> {
+  if (result.deny !== undefined || result.isError) return
+  const input = e as unknown as { file_path?: string; notebook_path?: string; command?: string; ask?: string }
+  if (e.tool === WRAP_UP) {
+    boxAsks = !!input.ask
+    return
+  }
+  const path = input.file_path ?? input.notebook_path
+  if (EDIT_TOOLS.includes(e.tool) && path) return changedIn($, path.replace(/[\\/][^\\/]*$/, '') || null)
+  if (e.tool !== 'Bash' || !input.command) return
+  const task = startedTask(input.command)
+  if (task) return once($, task, { task })
+  const prs = createdPrs(input.command, result.text ?? '')
+  if (prs.length) return void (await send($, '/prs', { prs }))
+  if (!mayChangeFiles(input.command)) return
+  const dir = folderOf(input.command)
+  if (await commandChanged($, dir, since)) await changedIn($, dir)
+}
+
+export const registerWork: Register = on => {
+  // `waiting`: a question or a permission is on the person's screen; `busy`: they answered.
+  on('session.state', ($, e, next) => {
+    if (e.status === 'waiting') void waits($, e.waitingFor === 'permission prompt' ? 'permission' : 'question')
+    if (e.status === 'busy') answered($)
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    if (!e.agentId) {
+      const seconds = Math.round(e.durationMs / 1000)
+      if ((await read($, work)) && seconds > 0) void send($, '/active', { seconds })
+      if (e.reason === 'answer' && (boxAsks || asksPerson(e.answer))) void waits($, 'question')
+      boxAsks = false
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+}

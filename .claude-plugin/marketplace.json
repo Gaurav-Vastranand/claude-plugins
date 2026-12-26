@@ -10,7 +10,7 @@
     {
       "name": "task-tracker-watch",
       "source": "./plugins/task-tracker-watch",
-      "description": "Vastranand Task tracker: a Watch my tasks button and Claude's task queue in the chat where you set up your Claude"
+      "description": "Vastranand Task tracker: a Watch my tasks button and Claude's task queue in the chat where you set up your Claude, and every chat's work reports itself to the Work tracker"
     },
     {
       "name": "whats-new-video",

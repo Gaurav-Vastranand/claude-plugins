@@ -16,6 +16,16 @@ ran the tracker's setup prompt (Set up Claude → Copy the setup prompt). No oth
   revision you say Yes to again, joins the end. The order is kept by the Task tracker
   (`/v1/tech-tasks/claude-queue`), so it is the same everywhere.
 
+**Your work reports itself (Work tracker).** In every chat, not only the Task tracker one: when
+Claude first changes a file of a Vastranand repository, or starts a task, the chat's work
+appears in the Task tracker's **Work tracker** tab under Ongoing. `gh pr create` moves it to
+Waiting for PR live; the system moves it to Testing when the PRs are live; you test it and move
+it to Live work there. The line above the prompt says where it is. When Claude stops for your
+answer the work shows **Needs your input**, and after a minute without one your phone gets a
+notification from the staff app. Sent: the chat's id, repository and branch names, the task's
+code, PR links, how long Claude worked, and that it waits. Never a file, a prompt, an answer or
+a command.
+
 The chat becomes the plugin's home the first time its Claude starts the watch. Running the
 setup prompt again in another chat moves it there. The plugin reads
 `GET https://api.vastranand.com/v1/tech-tasks/me` every 30 seconds with your own token
