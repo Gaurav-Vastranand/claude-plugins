@@ -1,0 +1,103 @@
+{
+  "about": "What's New video generator: every preference of the videos lives in this one file. make.py reads it on every run and takes nothing from anywhere else, so all videos share one voice and one theme. To change a preference, change it here (in a PR to this repository) and nowhere else.",
+  "preferences_version": 3,
+  "updated": "26 Dec 2026",
+
+  "language": {
+    "voice": "Hindi",
+    "captions": "Hindi in Devanagari; the words the person sees on the screen (button and screen names) stay in English, in bold"
+  },
+
+  "voice": {
+    "about": "Achird, a friendly man's voice of Google Gemini, in Hindi (owner, 26 Dec 2026). The whole script is spoken in one take, each line in its own tone. Free up to Google's daily limit.",
+    "engine": "gemini",
+    "model": "gemini-3.8-flash-tts",
+    "name": "Achird",
+    "level": 0.7,
+    "say_it_this_way": {
+      "PO": "पी-ओ",
+      "PR": "पी. आर.",
+      "AWB": "ए-डब्ल्यू-बी",
+      "Claude": "क्लॉड",
+      "Vastranand": "वस्त्रानंद",
+      "tile": "टाईल",
+      "module": "मोड्यूल"
+    }
+  },
+
+  "pace": {
+    "shortest_pause": 0.12,
+    "longest_pause": 1.2,
+    "shortest_seconds": 20,
+    "longest_seconds": 90,
+    "typing_chars_per_second": 30
+  },
+
+  "captions": {
+    "show": true,
+    "font_px": {"panel": 31, "app": 44},
+    "highlight_color": "#FFCB6B"
+  },
+
+  "sounds": {
+    "tap": 0.9,
+    "key": 0.75,
+    "pop": 0.6,
+    "whoosh": 0.8,
+    "ding": 0.6
+  },
+
+  "music": {
+    "play": true,
+    "bpm": 84,
+    "chords": [[53, 60, 65, 69, 72], [50, 57, 62, 65, 69], [46, 58, 62, 65, 70], [48, 55, 60, 64, 67]],
+    "level": 0.55,
+    "kick": 0.16,
+    "hat": 0.05,
+    "duck_under_voice": true
+  },
+
+  "theme": {
+    "background": "#140d0a",
+    "background_glow": "#3a1d12",
+    "card_from": "#7a3a20",
+    "card_mid": "#4a2214",
+    "card_to": "#2a130a",
+    "gold": "#F2B544",
+    "gold_soft": "#F2D3A8",
+    "cream": "#FCE7C8",
+    "text": "#ffffff",
+    "zari_border": true,
+    "heading_font": "Cormorant Upright",
+    "body_font": "Jost",
+    "hindi_font": "Noto Sans Devanagari"
+  },
+
+  "brand": {
+    "name": "VASTRANAND",
+    "badge": "नया क्या है",
+    "panel_label": "Admin panel",
+    "app_label": "Vastranand One app",
+    "closing_line": "धन्यवाद!"
+  },
+
+  "cards": {
+    "title_card": true,
+    "title_seconds": 4.0,
+    "closing_card": true,
+    "chapters": false,
+    "step_numbers": false
+  },
+
+  "formats": {
+    "panel": {"about": "admin panel features: the computer screen only. The stand-in screen is drawn 1280 x 634 and shown 1.44 times larger, so its text stays readable in the popup", "width": 1920, "height": 1080, "screen_width": 1280, "screen_height": 634, "pointer": "cursor"},
+    "app": {"about": "mobile app features: the phone screen only. The stand-in screen is drawn 390 x 640 and fills the video's width", "width": 1080, "height": 1920, "screen_width": 390, "screen_height": 640, "pointer": "finger"}
+  },
+
+  "file": {
+    "fps": 30,
+    "quality_crf": 23,
+    "audio_kbps": 128,
+    "largest_mb": 15
+  }
+}
