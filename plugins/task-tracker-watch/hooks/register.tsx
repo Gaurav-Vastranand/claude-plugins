@@ -1,4 +1,5 @@
-// Vastranand Task tracker: the "Watch my tasks" button (owner, 21 Dec 2026).
+// Vastranand Task tracker: the "Watch my tasks" button (owner, 21 Dec 2026), and this
+// chat's work in the Work tracker (./work.ts; its line shows in every chat that has one).
 //
 // The button shows in ONE chat only: the one where the person set up their Claude with the
 // Task tracker's setup prompt (its "start watching now" step makes it the home chat). Every
@@ -22,8 +23,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { QueueState, QueueTask, WatchState } from '../types'
+import { API, chatStarted, readWork, registerWork, tokenOf, toolRan, workLine } from './work'
 
-const API = 'https://api.vastranand.com/v1/tech-tasks'
 const SETUP_START = 'Please set up my Claude for the Vastranand Task tracker'
 const WATCH_MARK = 'claude=ready&watch=1'
 const WATCH_TEXT = 'watch my tasks'
@@ -59,21 +60,6 @@ const queue = atom(
   { working: null, next: [], isSaving: false } as QueueState,
   { shape: 'queue-1' },
 )
-
-/** The person's tracker token: $VASTRA_TT_TOKEN, else the file the setup prompt saved it in. */
-const tokenOf = async ($: EngineInterface): Promise<string> => {
-  let token = ((await $.env.get('VASTRA_TT_TOKEN')) ?? '').trim()
-  const home = await $.env.get('HOME')
-  // tt_token is where the setup prompt keeps it; tt-token is an older place.
-  for (const name of ['tt_token', 'tt-token']) {
-    if (token || !home) break
-    token = await $.fs
-      .read(`${home}/.config/vastranand/${name}`)
-      .then(t => (typeof t === 'string' ? t.trim() : ''))
-      .catch(() => '')
-  }
-  return token
-}
 
 /** Read Claude's queue from Core (never while a reorder is being saved). */
 const readQueue = async ($: EngineInterface): Promise<void> => {
@@ -134,7 +120,9 @@ const moveTask = async ($: EngineInterface, code: string, to: number): Promise<v
 
 const openQueue = ($: EngineInterface) => $.ui.open({ id: QUEUE_PANE, title: QUEUE_TITLE })
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  registerWork(on, options)
+
   on('session.start', async ($, e, next) => {
     const refreshHome = async () => {
       const stored = (await $.store.get(HOME_STORE_KEY)) as string | undefined
@@ -166,6 +154,7 @@ export const register: Register = on => {
       if (state.kind === 'watching' || state.kind === 'idle') await readQueue($)
     }
     void check()
+    chatStarted($)
     $.clock.every(CHECK_EVERY_MS, () => void check())
     await $.command.register({ name: 'tasks-queue', description: "Show Claude's task queue" })
 
@@ -192,7 +181,10 @@ export const register: Register = on => {
   // This chat's Claude starts the watch: it becomes the home when there is none yet, or
   // when the setup prompt was pasted here.
   on('tool.call', async ($, e, next) => {
+    const since = await $.clock.now()
     const result = await next(e)
+    // The Work tracker's report goes on its own: never held up, never this call's trouble.
+    void toolRan($, e, result, since).catch(() => undefined)
     // Never let this plugin's own trouble change the tool's result.
     await (async () => {
       if ((e.tool === 'Bash' || e.tool === 'Monitor') && isWatchLoop(JSON.stringify(e))) {
@@ -214,23 +206,34 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e)) // a failure here leaves the tool call as it was
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const mine = await read($, chatKey)
     const state = await read($, watch)
-    if (
-      e.props.hasSurvey ||
-      !mine ||
-      mine !== (await read($, homeKey)) ||
-      state.kind === 'unknown' ||
-      state.kind === 'no-token'
-    ) {
-      return next(e)
-    }
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const myWork = await readWork($)
+    const workRow = myWork && (
+      <Box key="work">
+        <Text color={myWork.needsInput || myWork.status === 'testing' ? 'yellow' : undefined} dimColor={!myWork.needsInput && myWork.status !== 'testing'}>
+          {workLine(myWork)}
+        </Text>
+      </Box>
+    )
+    const isHome = !!mine && mine === (await read($, homeKey)) && state.kind !== 'unknown' && state.kind !== 'no-token'
+    if (!isHome) return workRow || next(e)
+    const both = (row: ReturnType<typeof Box>) =>
+      workRow ? (
+        <Box flexDirection="column">
+          {row}
+          {workRow}
+        </Box>
+      ) : (
+        row
+      )
     if (state.kind === 'offline') {
-      return (
+      return both(
         <Box>
           <Text dimColor>Task tracker: cannot reach the tracker right now.</Text>
-        </Box>
+        </Box>,
       )
     }
     const q = await read($, queue)
@@ -245,17 +248,17 @@ export const register: Register = on => {
         <Button key="queue" label={waiting ? `Queue (${waiting})` : 'Queue'} onPress={() => void openQueue($)} />
       )
     if (state.kind === 'watching') {
-      return (
+      return both(
         <Box>
           <Text color="green">● </Text>
           <Text dimColor>{`Watching your tasks.${queueText} `}</Text>
           {queueButton}
-        </Box>
+        </Box>,
       )
     }
     const pressed = (await $.clock.now()) - (await read($, pressedAt)) < PRESS_HOLD_MS
 
-    return (
+    return both(
       <Box>
         <Text color="yellow">○ </Text>
         <Text dimColor>{pressed ? 'Starting the watch… ' : `Not watching your tasks.${queueText} `}</Text>
@@ -269,7 +272,7 @@ export const register: Register = on => {
           }}
         />
         {queueButton}
-      </Box>
+      </Box>,
     )
   })
 
