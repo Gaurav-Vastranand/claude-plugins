@@ -58,6 +58,14 @@ person writes in, exactly this choice:
 - **One video per PR per screen.** Two or three features for the same screen in this same PR
   go in **one** video. Another developer's PR for the same screen has its own video: the popup
   shows them as stories, one by one. `GEN/upload.sh list <screen key>` shows what exists.
+- **An app video follows the phone** (owner, 26 Dec 2026). A patch or release reaches each
+  phone on its own day, so the video shows only on a phone that already has the feature:
+  - The feature is in the app's code (the usual case): in the feature's own PR, add the `ref`
+    as the last line of the list in the app's `lib/features/whats_new/whats_new_features.dart`.
+    Without it nobody ever gets the video; a test in the app checks it.
+  - Only the server changed and people see it in the app they already have: put
+    `"needs_app_update": false` in `story.json`, and do not add the `ref` to that list. Every
+    phone then gets it once the server's PRs are on `main`.
 - **`ref`**: `<yyyy-mm-dd>-<screen>-<feature>` in kebab-case, e.g.
   `2026-12-25-receive-po-box-count`. Never reuse one.
 
@@ -180,10 +188,12 @@ Only after that Yes:
 
 ## 7. Going live
 
-- A **panel** video goes live by itself once every PR named for it is on `main`.
-- An **app** video never goes live by itself: people only have the feature after the patch or
-  release is out. When the person says it is out (ask, as with a task's app patch), run
-  `GEN/upload.sh live <ref>`.
+- A **panel** video, and an **app** video with `"needs_app_update": false`, goes live by itself
+  once every PR named for it is on `main`. (While the Task tracker has no GitHub read token
+  saved, it waits: when the person says the feature is live, run `GEN/upload.sh live <ref>`.)
+- Every other **app** video goes live by itself with the first phone that has the feature, and
+  each person has 3 days from when it reached their phone. Never run `live` for it; Core
+  refuses it. The server's PRs of the feature must be live before the patch goes out.
 - A wrong or outdated video: `GEN/upload.sh off <ref>` on the person's Yes.
 
 Never merge a PR to make a video go live.

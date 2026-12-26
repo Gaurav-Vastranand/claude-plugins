@@ -61,6 +61,8 @@ def load(story_dir: str) -> tuple[dict, dict]:
         fail('story.json "platform" must be "panel" (admin panel) or "app" (mobile app)')
     if not story.get("screens") or not all(isinstance(s, str) and s for s in story["screens"]):
         fail('story.json "screens" must list the screen keys the video belongs to')
+    if "needs_app_update" in story and (story["platform"] != "app" or not isinstance(story["needs_app_update"], bool)):
+        fail('story.json "needs_app_update" is only for an app video, and is true or false')
     if not story.get("title"):
         fail('story.json needs a Hindi "title"')
     for part in ("intro", "beats", "outro"):
@@ -426,6 +428,9 @@ def mix(prefs: dict, story: dict, story_dir: str, segs: list[dict], run: dict) -
         "summary": story.get("summary", ""), "duration_seconds": int(round(total)), "size_bytes": size,
         "video": f"{ref}.mp4", "poster": f"{ref}.jpg", "preferences_version": prefs["preferences_version"],
     }
+    if story["platform"] == "app":
+        # true: the feature is in the app's own code, so only a phone that has it shows the video
+        entry["needs_app_update"] = story.get("needs_app_update", True)
     json.dump(entry, open(f"{out}/entry.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     for junk in ("voice.wav", "sfx.wav", "music.wav", "frames.txt"):
         os.remove(f"{out}/{junk}")
