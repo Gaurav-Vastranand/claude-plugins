@@ -1,8 +1,7 @@
 # Vastranand Claude Code plugins
 
 Claude Code plugins for the Vastranand team. Any Claude account (the Vastranand organization's
-or a personal one) can install them, given read access to this private repository (ask its owner to add you as a collaborator) and a git
-credential for github.com on the computer (`gh auth login`, then `gh auth setup-git`).
+or a personal one) can install them.
 
 ## task-tracker-watch
 
