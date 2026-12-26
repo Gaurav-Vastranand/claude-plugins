@@ -29,4 +29,7 @@ Core so each person sees it once on that screen. By hand:
 claude plugin install whats-new-video --marketplace Gaurav-Vastranand/claude-plugins
 ```
 
+It also carries **Vastranand Academy**, the staff's training video library: after a demo or
+training video Claude asks whether to add it, chooses its module and function, and saves it.
+
 See `plugins/whats-new-video/README.md`.

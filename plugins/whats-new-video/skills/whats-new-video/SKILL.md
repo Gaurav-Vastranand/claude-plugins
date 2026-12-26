@@ -185,5 +185,8 @@ Only after that Yes:
   release is out. When the person says it is out (ask, as with a task's app patch), run
   `GEN/upload.sh live <ref>`.
 - A wrong or outdated video: `GEN/upload.sh off <ref>` on the person's Yes.
+- The popup shows a video for a few days. **Vastranand Academy** (Training in the panel, a tile in
+  the app) keeps it for life: it is listed there by itself when it is registered, and staff see it
+  there from the moment it is live. Say so in one line; there is nothing to ask or do.
 
 Never merge a PR to make a video go live.

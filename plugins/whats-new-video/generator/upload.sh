@@ -26,6 +26,8 @@ for s in e["screens"]:
 PY
 )
     ref="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["ref"])' "$entry")"
+    # What is said, so Vastranand Academy finds the video by it.
+    [ ! -f "$out/$ref.srt" ] || args+=(-F "captions=@$out/$ref.srt;type=text/plain")
     call -X POST "$API" "${args[@]}" -F "video=@$out/$ref.mp4;type=video/mp4" -F "poster=@$out/$ref.jpg;type=image/jpeg" ;;
   prs)
     ref="$1"; shift

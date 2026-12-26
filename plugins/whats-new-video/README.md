@@ -16,6 +16,11 @@ opens that screen in the admin panel or the Vastranand One staff app, a popup pl
   tracker token.
 - `generator/example-panel`, `generator/example-app`: two complete stories to copy from.
 
+- `skills/vastranand-academy/SKILL.md`, `academy/academy.py`: **Vastranand Academy**, the staff's
+  training video library. After any demo or training video Claude asks "Add this video to
+  Vastranand Academy? Yes / No" and, on Yes, files it under its module and function. What's New
+  videos are listed there by themselves.
+
 Install:
 
 ```bash
