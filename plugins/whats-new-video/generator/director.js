@@ -168,16 +168,15 @@ function runProg() {
 
 /* ---------- cards: only a title and a closing card (no chapters, no step numbers) ---------- */
 function cardHTML(type) {
-  const b = PREFS.brand, st = PLAN.story, z = '<div class="pat"></div><div class="zari t"></div><div class="zari b"></div>';
+  const b = PREFS.brand, st = PLAN.story, z = '<div class="edge"></div>';
   const where = PLAN.platform === 'app' ? b.app_label : b.panel_label;
-  if (type === 'title') return z + `<div class="in"><div class="kick an">${esc(b.badge)}</div>
+  if (type === 'title') return z + `<div class="in"><i class="mk an"></i><div class="kick an">${esc(b.badge)}</div>
     <div class="where an delay1">${esc(st.where || where)}</div><div class="h1 an delay1">${esc(st.title)}</div>
     ${st.summary ? `<div class="h2 an delay2">${esc(st.summary)}</div>` : ''}</div>`;
-  return z + `<div class="in"><div class="mark an">${esc(b.name[0])}</div><div class="h1 an delay1">${esc(b.closing_line)}</div>
-    <div class="where an delay2">${esc(b.name)}</div></div>`;
+  return z + `<div class="in"><i class="mk an"></i><div class="h1 an delay1">${esc(b.closing_line)}</div><i class="wt an delay2"></i></div>`;
 }
 function showCard(type) {
-  const d = document.createElement('div'); d.className = 'card' + (PREFS.theme.zari_border ? '' : ' plain'); d.innerHTML = cardHTML(type);
+  const d = document.createElement('div'); d.className = `card ${type}` + (PREFS.theme.brand_border ? '' : ' plain'); d.innerHTML = cardHTML(type);
   $('#cards').appendChild(d);
   requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('on')));
   log('whoosh');
@@ -214,18 +213,29 @@ window.__start = async () => {
 };
 
 /* ---------- set the stage from the preferences ---------- */
+/* the brand border: one 100 x 271 piece of the company's own design (dots, triangles, a line), repeated */
+function border(brown, cream) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 271" width="100" height="271"><path fill="${brown}" d="M0 0h100v271H0z"/><g fill="${cream}"><circle cx="50" cy="50" r="10.5"/><path d="M0 141L50 75l50 66zM0 170h100v11H0z"/></g></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+/* a brand drawing: loaded before the video starts, so it is never missing from a frame */
+async function drawing(name, file) {
+  const i = new Image(); i.src = file;
+  try { await i.decode(); } catch (e) { window.__errs.push(`brand picture missing: ${file}`); return; }
+  const r = document.documentElement.style;
+  r.setProperty(name, `url("${i.src}")`); r.setProperty(name + '-ar', `${i.naturalWidth}/${i.naturalHeight}`);
+}
 function stage() {
   const t = PREFS.theme, f = PREFS.formats[PLAN.platform], b = PREFS.brand, r = document.documentElement.style;
   const set = (k, v) => r.setProperty(k, v);
-  set('--bg', t.background); set('--glow', t.background_glow); set('--c1', t.card_from); set('--c2', t.card_mid); set('--c3', t.card_to);
-  set('--gold', t.gold); set('--gold2', t.gold_soft); set('--cream', t.cream); set('--text', t.text); set('--capc', PREFS.captions.highlight_color);
+  set('--bg', t.background); set('--glow', t.background_glow); set('--brown', t.brown); set('--cream', t.cream); set('--text', t.text);
+  set('--foot', t.footer_text); set('--gold', t.pointer_gold); set('--gold2', t.pointer_gold_soft); set('--capc', PREFS.captions.highlight_color);
   set('--hf', `'${t.heading_font}'`); set('--bf', `'${t.body_font}'`); set('--df', `'${t.hindi_font}'`);
+  set('--border', border(t.brown, t.cream));
   set('--W', f.width + 'px'); set('--H', f.height + 'px'); set('--cap', PREFS.captions.font_px[PLAN.platform] + 'px');
   document.body.className = PLAN.platform;
   const where = PLAN.story.where || (PLAN.platform === 'app' ? b.app_label : b.panel_label);
-  $('#hd-brand').textContent = b.name; $('#hd-badge').textContent = b.badge;
   $('#bd-badge').textContent = b.badge; $('#bd-where').textContent = where;
-  $('#lg-brand').textContent = b.name; $('#lg-label').textContent = where;
   const fr = $('#frame'), win = $('#win').getBoundingClientRect(), s = win.width / f.screen_width;
   fr.style.width = f.screen_width + 'px'; fr.style.height = f.screen_height + 'px'; fr.style.transform = `scale(${s})`;
   cx = f.width * 0.78; cy = f.height * 0.62; cur.style.transform = `translate(${cx}px,${cy}px)`;
@@ -233,6 +243,8 @@ function stage() {
 window.__ready = (async () => {
   PLAN = await (await fetch('story/out/plan.json?' + Date.now())).json(); PREFS = PLAN.prefs;
   stage();
+  const b = PREFS.brand;
+  await Promise.all([drawing('--mark', b.mark), drawing('--word', b.wordmark), drawing('--wordtag', b.wordmark_with_tagline)]);
   await new Promise(r => { const f = $('#frame'); f.addEventListener('load', r, { once: true }); f.src = 'story/site/index.html'; });
   await document.fonts.ready; await site().document.fonts.ready;
   await new Promise(r => setTimeout(r, 300));
