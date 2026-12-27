@@ -9,6 +9,8 @@ opens that screen in the admin panel or the Vastranand One staff app, a popup pl
 - `generator/whats-new-video-generator.json`: **the one preferences file** (voice, pace, music,
   sounds, captions, theme, sizes, file quality). Every video is made from it, so all of them
   share one voice and one theme. Change a preference here, in a PR, and nowhere else.
+- `generator/brand/`: the company's mark and wordmark, drawn on the first and last screen and in
+  the footer. Their colours come from the preferences file.
 - `generator/run.sh <story-folder>`: makes the video (Hindi voice, tap sounds, music, Hindi
   captions). A panel feature shows only the computer screen (1920 x 1080); an app feature only
   the phone screen (1080 x 1920). No chapters, no numbered steps.

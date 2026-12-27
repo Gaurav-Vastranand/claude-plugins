@@ -1,7 +1,7 @@
 {
   "about": "What's New video generator: every preference of the videos lives in this one file. make.py reads it on every run and takes nothing from anywhere else, so all videos share one voice and one theme. To change a preference, change it here (in a PR to this repository) and nowhere else.",
-  "preferences_version": 3,
-  "updated": "26 Dec 2026",
+  "preferences_version": 4,
+  "updated": "27 Dec 2026",
 
   "language": {
     "voice": "Hindi",
@@ -36,7 +36,7 @@
   "captions": {
     "show": true,
     "font_px": {"panel": 31, "app": 44},
-    "highlight_color": "#FFCB6B"
+    "highlight_color": "#6C351F"
   },
 
   "sounds": {
@@ -58,23 +58,25 @@
   },
 
   "theme": {
-    "background": "#140d0a",
-    "background_glow": "#3a1d12",
-    "card_from": "#7a3a20",
-    "card_mid": "#4a2214",
-    "card_to": "#2a130a",
-    "gold": "#F2B544",
-    "gold_soft": "#F2D3A8",
-    "cream": "#FCE7C8",
-    "text": "#ffffff",
-    "zari_border": true,
-    "heading_font": "Cormorant Upright",
+    "about": "The Vastranand brand look (owner, 27 Dec 2026), the same as the Help Desk training video: a brown surround, a cream first and last screen with the brand border, and the same footer all through. The person's screen in the middle keeps its own look.",
+    "background": "#67301B",
+    "background_glow": "#733C25",
+    "brown": "#6C351F",
+    "cream": "#F6EFEA",
+    "text": "#2E1A12",
+    "footer_text": "#FFFFFF",
+    "pointer_gold": "#F2B544",
+    "pointer_gold_soft": "#F2D3A8",
+    "brand_border": true,
+    "heading_font": "Cormorant Garamond",
     "body_font": "Jost",
     "hindi_font": "Noto Sans Devanagari"
   },
 
   "brand": {
-    "name": "VASTRANAND",
+    "mark": "brand/mark.png",
+    "wordmark": "brand/wordmark.png",
+    "wordmark_with_tagline": "brand/wordmark-tagline.png",
     "badge": "नया क्या है",
     "panel_label": "Admin panel",
     "app_label": "Vastranand One app",
