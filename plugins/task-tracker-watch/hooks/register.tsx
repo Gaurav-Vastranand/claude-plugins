@@ -1,5 +1,6 @@
 // Vastranand Task tracker: the "Watch my tasks" button (owner, 21 Dec 2026), and this
-// chat's work in the Work tracker (./work.ts; its line shows in every chat that has one).
+// chat's work in the Work tracker (./work.ts; reported from every chat, its line shown only here
+// in the home chat: other chats stay quiet, owner, 27 Dec 2026).
 //
 // The button shows in ONE chat only: the one where the person set up their Claude with the
 // Task tracker's setup prompt (its "start watching now" step makes it the home chat). Every
@@ -219,7 +220,7 @@ export const register: Register = (on, options) => {
       </Box>
     )
     const isHome = !!mine && mine === (await read($, homeKey)) && state.kind !== 'unknown' && state.kind !== 'no-token'
-    if (!isHome) return workRow || next(e)
+    if (!isHome) return next(e)
     const both = (row: ReturnType<typeof Box>) =>
       workRow ? (
         <Box flexDirection="column">

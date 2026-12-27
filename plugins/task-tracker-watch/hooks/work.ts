@@ -7,6 +7,10 @@
 // a minute without one their phone is told. The "## Tech tasks" block in ~/.claude/CLAUDE.md
 // gives the work its title and says what only Claude can know.
 //
+// Only Vastranand's work: a person may use the same Claude for other work. A change in any
+// other repository is never reported, and while the chat works there neither its time nor its
+// questions are.
+//
 // Sent, with the person's own tracker token and only to the tracker's API: this chat's id, the
 // repository and branch names, the task's code, the PR links, how long Claude worked, and
 // that it waits. Never a file, a prompt, an answer or a command.
@@ -123,6 +127,9 @@ let line: Promise<unknown> = Promise.resolve()
 // Counts up at each stop and each answer, so a late timer knows it is out of date.
 let stop = 0
 let isWaiting = false
+// The last file changed was in a repository that is not Vastranand's: the person uses this
+// chat for other work now, so its time and questions are not the tracker's.
+let isElsewhere = false
 // This turn's wrap-up box asks the person something (its closing message may not).
 let boxAsks = false
 
@@ -163,8 +170,14 @@ async function git($: EngineInterface, dir: string | null, ...args: string[]): P
 
 /** A file changed in [dir] (null: the session's folder): this chat works on that repository. */
 async function changedIn($: EngineInterface, dir: string | null): Promise<void> {
-  const repo = ourRepo(await git($, dir, 'remote', 'get-url', 'origin'))
-  if (!repo) return
+  const remote = await git($, dir, 'remote', 'get-url', 'origin')
+  const repo = ourRepo(remote)
+  if (!repo) {
+    // No repository at all (a scratch file) says nothing about whose work it is.
+    if (!/vastranand/i.test(remote) && (await git($, dir, 'rev-parse', '--show-toplevel'))) isElsewhere = true
+    return
+  }
+  isElsewhere = false
   const branch = await git($, dir, 'branch', '--show-current')
   await once($, `${repo}@${branch}`, { repos: [repo], ...(branch ? { branch } : {}) })
 }
@@ -185,7 +198,7 @@ async function commandChanged($: EngineInterface, dir: string | null, since: num
 
 async function waits($: EngineInterface, kind: 'question' | 'permission'): Promise<void> {
   const now = await read($, work)
-  if (isWaiting || !now || now.status === 'live') return
+  if (isElsewhere || isWaiting || !now || now.status === 'live') return
   isWaiting = true
   const mine = ++stop
   void send($, '/input', { waiting: true, kind })
@@ -227,9 +240,15 @@ export async function toolRan($: EngineInterface, e: ToolCall, result: ToolAnswe
   if (EDIT_TOOLS.includes(e.tool) && path) return changedIn($, path.replace(/[\\/][^\\/]*$/, '') || null)
   if (e.tool !== 'Bash' || !input.command) return
   const task = startedTask(input.command)
-  if (task) return once($, task, { task })
+  if (task) {
+    isElsewhere = false
+    return once($, task, { task })
+  }
   const prs = createdPrs(input.command, result.text ?? '')
-  if (prs.length) return void (await send($, '/prs', { prs }))
+  if (prs.length) {
+    isElsewhere = false
+    return void (await send($, '/prs', { prs }))
+  }
   if (!mayChangeFiles(input.command)) return
   const dir = folderOf(input.command)
   if (await commandChanged($, dir, since)) await changedIn($, dir)
@@ -246,7 +265,7 @@ export const registerWork: Register = on => {
   on('turn.complete', async ($, e, next) => {
     if (!e.agentId) {
       const seconds = Math.round(e.durationMs / 1000)
-      if ((await read($, work)) && seconds > 0) void send($, '/active', { seconds })
+      if (!isElsewhere && (await read($, work)) && seconds > 0) void send($, '/active', { seconds })
       if (e.reason === 'answer' && (boxAsks || asksPerson(e.answer))) void waits($, 'question')
       boxAsks = false
     }

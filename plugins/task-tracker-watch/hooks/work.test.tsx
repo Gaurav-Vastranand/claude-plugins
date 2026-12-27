@@ -54,7 +54,12 @@ test("a chat's work reports itself: first change, PR, time, and waiting for the 
   on('session.id', () => ({ value: 'chat-1' }))
   on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: changedAt, isLink: false } }))
   on('process.run', (_, e) => {
-    const out = e.argv.includes('remote')
+    const isOther = e.argv.includes('/w/other')
+    const out = isOther
+      ? e.argv.includes('remote')
+        ? 'git@github.com:someone/shop.git'
+        : '/w/other'
+      : e.argv.includes('remote')
       ? 'git@github.com:Houseofvastranand/vastranand-vue.git'
       : e.argv.includes('--show-toplevel')
         ? '/w/vue'
@@ -98,6 +103,12 @@ test("a chat's work reports itself: first change, PR, time, and waiting for the 
   await $.tool.call({ tool: 'Bash', command: 'cat > /tmp/x <<E' } as never)
   expect(await did()).toEqual([])
 
+  // Other work with the same Claude is none of the tracker's.
+  await $.tool.call({ tool: 'Write', file_path: '/w/other/a.ts', content: 'x' } as never)
+  expect(await did()).toEqual([])
+  await turn('Shall I go on? Yes / No')
+  expect(await did()).toEqual([])
+
   changedAt = 1_000_000
   await $.tool.call({ tool: 'Bash', command: "cd /w/vue && sed -i 's/a/b/' src/a.ts" } as never)
   expect(await did()).toEqual([['/work', { repos: ['vastranand-vue'], branch: 'feat/rack-list' }]])
@@ -130,4 +141,16 @@ test("a chat's work reports itself: first change, PR, time, and waiting for the 
   await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', ask: 'Which one first?', recap: 'Done.' } as never)
   await turn('Both are ready.')
   expect((await did()).map(([path]) => path)).toEqual(['/work/active', '/work/input'])
+  await $.session.state({ status: 'busy' })
+  await did()
+
+  // The same chat goes on to other work: no time, no question. Back in ours: again.
+  await $.tool.call({ tool: 'Write', file_path: '/w/other/b.ts', content: 'x' } as never)
+  expect(await did()).toEqual([])
+  await turn('Shall I go on? Yes / No')
+  expect(await did()).toEqual([])
+  await $.tool.call({ tool: 'Write', file_path: '/w/vue/src/c.ts', content: 'x' } as never)
+  await did()
+  await turn('Done.')
+  expect((await did()).map(([path]) => path)).toEqual(['/work/active'])
 })
