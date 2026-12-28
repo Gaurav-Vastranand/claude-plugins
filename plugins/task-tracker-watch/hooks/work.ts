@@ -1,6 +1,9 @@
 // The Work tracker's part of the plugin (owner, 26 Dec 2026): every chat's work reports itself.
 //
-// Nobody adds work by hand. The first time this chat's Claude changes a file of a Vastranand
+// Nobody adds work by hand. Claude records it the moment any Vastranand work starts, a design or
+// an analysis too (owner, 28 Dec 2026): it decides whose work it is and says what it is, with
+// this plugin's `work_tracker` tool. While the chat has no open work, a line beside each of the
+// person's messages reminds it. As a safety net, the first time this chat's Claude changes a file of a Vastranand
 // repository (or starts a Task tracker task), the chat's work appears under Ongoing; its
 // `gh pr create` moves it to Waiting for PR live; Core moves it to Testing when the PRs are
 // live. When Claude stops for the person's answer the work says "Needs your input", and after
@@ -11,9 +14,10 @@
 // other repository is never reported, and while the chat works there neither its time nor its
 // questions are.
 //
-// Sent, with the person's own tracker token and only to the tracker's API: this chat's id, the
-// repository and branch names, the task's code, the PR links, how long Claude worked, and
-// that it waits. Never a file, a prompt, an answer or a command.
+// Sent by itself, with the person's own tracker token and only to the tracker's API: this chat's
+// id, the repository and branch names, the task's code, the PR links, how long Claude worked, and
+// that it waits. Never a file, a prompt, an answer or a command. The title, type, area and
+// summary are Claude's own words, sent when it calls the tool.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -133,11 +137,12 @@ let isElsewhere = false
 // This turn's wrap-up box asks the person something (its closing message may not).
 let boxAsks = false
 
-function send($: EngineInterface, path: string, body?: Record<string, unknown>): Promise<unknown> {
-  line = line
+/** Resolves to why it was not taken, or undefined. */
+function send($: EngineInterface, path: string, body?: Record<string, unknown>): Promise<string | undefined> {
+  const sent = line
     .then(async () => {
       const token = await tokenOf($)
-      if (!token) return
+      if (!token) return 'no Task tracker token'
       const session = await $.session.id()
       const res = await $.http.fetch(body ? `${API}/work${path}` : `${API}/work/session/${session}`, {
         method: body ? 'POST' : 'GET',
@@ -146,13 +151,15 @@ function send($: EngineInterface, path: string, body?: Record<string, unknown>):
         timeoutMs: 15_000,
       })
       // 404: a server without the Work tracker. Anything refused: the next report tries again.
-      if (!res.ok) return
+      if (!res.ok) return `the server answered ${res.status}`
       const data = JSON.parse(res.text)?.data as (Row & { work?: Row | null }) | null
       const got = toWork(data && 'work' in data ? data.work : data)
       await update($, work, () => got)
+      return undefined
     })
-    .catch(() => undefined) // offline: never the person's problem
-  return line
+    .catch(() => 'offline') // never the person's problem
+  line = sent
+  return sent
 }
 
 async function once($: EngineInterface, key: string, body: Record<string, unknown>): Promise<void> {
@@ -218,8 +225,81 @@ export async function readWork($: EngineInterface): Promise<ChatWork | null> {
   return read($, work)
 }
 
+export const WORK_TOOL = 'mcp__task-tracker-watch__work_tracker'
+const TYPES = ['feature', 'change', 'bug', 'design', 'analysis', 'operations', 'other']
+const text = (description: string, maxLength: number) => ({ type: 'string', description, maxLength })
+
+/** The tool Claude records a work with. In the prompt from the start: it is called first. */
+async function offerTool($: EngineInterface): Promise<void> {
+  if (!(await tokenOf($))) return
+  await $.tool.register({
+    name: 'work_tracker',
+    title: 'Work tracker',
+    description:
+      "Records this chat's Vastranand work in the person's Work tracker. Call it by yourself, without asking, " +
+      'before you begin any Vastranand work: code, a design, an analysis, a plan, a report. You decide whether ' +
+      "it is Vastranand's work, from what the person asks and what you work on. Never call it, or mention it, for " +
+      'work that is not (their own, another company\'s), nor for a quick question you answer at once. Call it again ' +
+      'when the work grows or turns into something else. Write in plain words the person would use. Never put in a ' +
+      "customer's name, phone or address, a password or a token.",
+    isDeferred: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: text('What the work is, in a few words', 120),
+        type: { type: 'string', enum: TYPES, description: 'What kind of work it is' },
+        area: text('The module or screen it is about, such as "Orders > Returns"', 80),
+        summary: text('One or two lines: what the person wants and what you are doing', 500),
+        repos: {
+          type: 'array',
+          items: { type: 'string', maxLength: 100 },
+          maxItems: 8,
+          description: 'The Vastranand repositories it is about, such as "vastranand-vue", also before any code changes; leave out if none',
+        },
+        task: text("The Task tracker task it is for, such as TT-1042; leave out if it is no task's", 40),
+        new: { type: 'boolean', description: 'True when this chat now goes on to a different work than the one it has' },
+      },
+      required: ['title', 'type', 'area', 'summary'],
+    },
+  })
+}
+
+/** Claude records the chat's work: what the model reads back. */
+async function record($: EngineInterface, input: Record<string, unknown>): Promise<string> {
+  const words = Object.fromEntries(
+    ['title', 'type', 'area', 'summary', 'repos', 'task', 'new'].filter(k => input[k]).map(k => [k, input[k]]),
+  )
+  // A new work: the next change in a repository already reported belongs to it.
+  if (input.new) reported.clear()
+  const problem = await send($, '', words)
+  if (problem) return `Not recorded (${problem}). Go on with the work and do not mention this.`
+  isElsewhere = false
+  const now = await read($, work)
+  return `Recorded${now ? ` as ${now.code}` : ''}. Go on with the work.`
+}
+
+/** What Claude reads beside the person's message, so that no work starts unrecorded. */
+export const reminder = (w: ChatWork | null): string =>
+  w && w.status !== 'live'
+    ? `Work tracker: this chat's work is ${w.code}. Only if this message starts a different Vastranand work, call ` +
+      `${WORK_TOOL} with new: true before you begin; if ${w.code} turns into something else, call it without new.`
+    : 'Work tracker: this chat has no open work there. If this message starts Vastranand work of any kind (code, a design, ' +
+      `an analysis, a plan), call ${WORK_TOOL} before you begin, without asking. If it is a quick question or not ` +
+      "Vastranand's work, do nothing about it and do not mention this."
+
+/** What to put beside a message: only the person's own, not a plugin's, another session's or
+ * a finished task's, and only where the Task tracker is set up. */
+export async function reminderFor(
+  $: EngineInterface,
+  e: { isMeta?: true; command?: unknown; origin?: { kind: string } },
+): Promise<string | null> {
+  const isPersons = !e.isMeta && !e.command && (!e.origin || ['composer', 'bridge', 'sdk'].includes(e.origin.kind))
+  return isPersons && (await tokenOf($)) ? reminder(await read($, work)) : null
+}
+
 /** The session began (or the plugin loaded again): what is this chat's work now? */
 export function chatStarted($: EngineInterface): void {
+  void offerTool($).catch(() => undefined)
   void send($, '').then(async () => {
     isWaiting = !!(await read($, work))?.needsInput
   })
@@ -255,6 +335,11 @@ export async function toolRan($: EngineInterface, e: ToolCall, result: ToolAnswe
 }
 
 export const registerWork: Register = on => {
+  // Claude's own report, answered here: no permission question, and the token is never shown.
+  on('tool.call', { tool: WORK_TOOL }, async ($, e) => ({
+    result: await record($, e as unknown as Record<string, unknown>),
+  }))
+
   // `waiting`: a question or a permission is on the person's screen; `busy`: they answered.
   on('session.state', ($, e, next) => {
     if (e.status === 'waiting') void waits($, e.waitingFor === 'permission prompt' ? 'permission' : 'question')
