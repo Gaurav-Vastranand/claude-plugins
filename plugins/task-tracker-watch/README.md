@@ -16,16 +16,20 @@ ran the tracker's setup prompt (Set up Claude → Copy the setup prompt). No oth
   revision you say Yes to again, joins the end. The order is kept by the Task tracker
   (`/v1/tech-tasks/claude-queue`), so it is the same everywhere.
 
-**Your work reports itself (Work tracker).** In every chat, not only the Task tracker one: when
-Claude first changes a file of a Vastranand repository, or starts a task, the chat's work
-appears in the Task tracker's **Work tracker** tab under Ongoing. `gh pr create` moves it to
+**Your work reports itself (Work tracker).** In every chat, not only the Task tracker one: the
+moment any Vastranand work starts (code, a design, an analysis, a plan), Claude records it by
+itself with what kind of work it is, the screen or module and a short summary, and it appears in
+the Task tracker's **Work tracker** tab under Ongoing. Claude decides whether what you ask is
+Vastranand's work; the plugin gives it the `work_tracker` tool for this and reminds it beside
+your messages. If Claude forgets, the first change to a file of a Vastranand repository, or a
+started task, still puts the work there. `gh pr create` moves it to
 Waiting for PR live; the system moves it to Testing when the PRs are live; you test it and move
 it to Live work there. The line above the prompt says where it is, in the Task tracker chat only:
 other chats show nothing. When Claude stops for your
 answer the work shows **Needs your input**, and after a minute without one your phone gets a
-notification from the staff app. Sent: the chat's id, repository and branch names, the task's
+notification from the staff app. Sent: Claude's title, type, area and summary of the work, the chat's id, repository and branch names, the task's
 code, PR links, how long Claude worked, and that it waits. Never a file, a prompt, an answer or
-a command. **Only Vastranand's work**: a change in any other repository is never reported, and
+a command. **Only Vastranand's work**: Claude records nothing else, a change in any other repository is never reported, and
 while a chat works there neither its time nor its questions are.
 
 The chat becomes the plugin's home the first time its Claude starts the watch. Running the

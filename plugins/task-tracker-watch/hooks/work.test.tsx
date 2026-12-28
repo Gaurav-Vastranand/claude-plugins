@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { asksPerson, createdPrs, folderOf, mayChangeFiles, ourRepo, startedTask, workLine } from './work'
+import { asksPerson, createdPrs, folderOf, mayChangeFiles, ourRepo, reminder, startedTask, WORK_TOOL, workLine } from './work'
 
 const PR = 'https://github.com/Houseofvastranand/vastranand-fast/pull/11'
 
@@ -35,6 +35,44 @@ test('the line says where the work is', () => {
     'Work tracker: WK-118 (TT-1042) is in Testing. Test it now.',
   )
   expect(workLine({ ...w, needsInput: true })).toBe('Work tracker: WK-118 needs your input.')
+})
+
+test('Claude is reminded to record work, and told apart from work already there', () => {
+  expect(reminder(null)).toContain('no open work')
+  const open = { code: 'WK-7', taskCode: null, status: 'ongoing', prs: 0, needsInput: false } as const
+  expect(reminder(open)).toContain('WK-7')
+  expect(reminder(open)).toContain('new: true')
+  // Tested and live: what comes now is new work.
+  expect(reminder({ ...open, status: 'live' })).toContain('no open work')
+})
+
+test("Claude records a design with no code, by the plugin's own tool", async ($, on) => {
+  const sent: Record<string, unknown>[] = []
+  let status = 200
+  let asked: readonly string[] = []
+  on('env.get', () => ({ value: 'vtt_test' }))
+  on('session.id', () => ({ value: 'chat-1' }))
+  on('http.fetch', (_, e) => {
+    sent.push(JSON.parse(String(e.init?.body)))
+    const data = { code: 'WK-9', status: 'ongoing', prs: [], needs_input: null }
+    return { value: { status, ok: status === 200, headers: {}, text: JSON.stringify({ data }) } }
+  })
+  on('prompt.submit', (_, e) => {
+    asked = e.context ?? []
+    return { text: e.text, context: e.context }
+  })
+  await $.prompt.submit({ text: 'Design the returns screen' } as never)
+  expect(asked).toEqual([reminder(null)])
+  // Not the person's own words: a finished task's notice.
+  await $.prompt.submit({ text: 'Task done', origin: { kind: 'task-notification' } } as never)
+  expect(asked).toEqual([])
+
+  const call = { tool: WORK_TOOL, title: 'Returns screen', type: 'design', area: 'Orders', summary: 'Five tabs.' }
+  const done = await $.tool.call(call as never)
+  expect(sent).toEqual([{ session: 'chat-1', title: 'Returns screen', type: 'design', area: 'Orders', summary: 'Five tabs.' }])
+  expect(done.result).toBe('Recorded as WK-9. Go on with the work.')
+  status = 422
+  expect((await $.tool.call(call as never)).result).toContain('Not recorded (the server answered 422)')
 })
 
 test('a shell command that edits is told from one that reads, with its folder', () => {

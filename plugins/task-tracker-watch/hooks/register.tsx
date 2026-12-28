@@ -24,7 +24,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { QueueState, QueueTask, WatchState } from '../types'
-import { API, chatStarted, readWork, registerWork, tokenOf, toolRan, workLine } from './work'
+import { API, chatStarted, readWork, registerWork, reminderFor, tokenOf, toolRan, workLine } from './work'
 
 const SETUP_START = 'Please set up my Claude for the Vastranand Task tracker'
 const WATCH_MARK = 'claude=ready&watch=1'
@@ -169,14 +169,16 @@ export const register: Register = (on, options) => {
     return { text: "Claude's queue opened." }
   })
 
-  // The setup prompt pasted here: this chat takes the home over at its first watch.
+  // The setup prompt pasted here: this chat takes the home over at its first watch. And beside
+  // each of the person's messages, Claude's reminder of the Work tracker (./work.ts).
   on('prompt.submit', async ($, e, next) => {
     if (e.text.trimStart().startsWith(SETUP_START)) {
       // Never let this plugin's own trouble hold up the person's prompt.
       await update($, isClaiming, () => true, { lasts: 'transcript' }).catch(() => undefined)
     }
+    const note = await reminderFor($, e).catch(() => null)
 
-    return next(e)
+    return next(note ? { ...e, context: [...(e.context ?? []), note] } : e)
   }).catch(($, e, next) => next(e)) // a failure here passes the prompt on unchanged
 
   // This chat's Claude starts the watch: it becomes the home when there is none yet, or
