@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { placeIn } from './chat'
 import { asksPerson, createdPrs, folderOf, mayChangeFiles, ourRepo, reminder, startedTask, WORK_TOOL, workLine } from './work'
 
 const PR = 'https://github.com/Houseofvastranand/vastranand-fast/pull/11'
@@ -50,8 +51,9 @@ test("Claude records a design with no code, by the plugin's own tool", async ($,
   const sent: Record<string, unknown>[] = []
   let status = 200
   let asked: readonly string[] = []
-  on('env.get', () => ({ value: 'vtt_test' }))
+  on('env.get', (_, e) => ({ value: { VASTRA_TT_TOKEN: 'vtt_test', CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' }[e.name] }))
   on('session.id', () => ({ value: 'chat-1' }))
+  on('session.root', () => ({ value: '/home/ravi/vastranand' }))
   on('http.fetch', (_, e) => {
     sent.push(JSON.parse(String(e.init?.body)))
     const data = { code: 'WK-9', status: 'ongoing', prs: [], needs_input: null }
@@ -69,7 +71,8 @@ test("Claude records a design with no code, by the plugin's own tool", async ($,
 
   const call = { tool: WORK_TOOL, title: 'Returns screen', type: 'design', area: 'Orders', summary: 'Five tabs.' }
   const done = await $.tool.call(call as never)
-  expect(sent).toEqual([{ session: 'chat-1', title: 'Returns screen', type: 'design', area: 'Orders', summary: 'Five tabs.' }])
+  const place = { app: 'claude-vscode', folder: '/home/ravi/vastranand' }
+  expect(sent).toEqual([{ session: 'chat-1', ...place, title: 'Returns screen', type: 'design', area: 'Orders', summary: 'Five tabs.' }])
   expect(done.result).toBe('Recorded as WK-9. Go on with the work.')
   status = 422
   expect((await $.tool.call(call as never)).result).toContain('Not recorded (the server answered 422)')
@@ -88,7 +91,7 @@ test("a chat's work reports itself: first change, PR, time, and waiting for the 
   const sent: [string, Record<string, unknown>][] = []
   let row: Record<string, unknown> | null = null
   let changedAt = 0
-  on('env.get', () => ({ value: 'vtt_test' }))
+  on('env.get', (_, e) => ({ value: e.name === 'VASTRA_TT_TOKEN' ? 'vtt_test' : undefined }))
   on('session.id', () => ({ value: 'chat-1' }))
   on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: changedAt, isLink: false } }))
   on('process.run', (_, e) => {
@@ -191,4 +194,75 @@ test("a chat's work reports itself: first change, PR, time, and waiting for the 
   await did()
   await turn('Done.')
   expect((await did()).map(([path]) => path)).toEqual(['/work/active'])
+})
+
+test("a chat's app and folder are read from the top of its file", () => {
+  const head = [
+    '{"type":"queue","sessionId":"a"}',
+    '{"cwd":"/home/ravi/other","entrypoint":"claude-vscode","message":"a \\"cwd\\":\\"/no\\" b"}',
+    '{"cwd":"/home/ravi/my.work","entrypoint":"cli"}',
+  ].join('\n')
+  // Kept in the folder's own folder of chats: that one it was started in.
+  expect(placeIn(head, '-home-ravi-my-work')).toEqual({ app: 'claude-vscode', folder: '/home/ravi/my.work' })
+  expect(placeIn(head, 'renamed')).toEqual({ app: 'claude-vscode', folder: '/home/ravi/other' })
+  expect(placeIn('{"cwd":"C:\\\\Work\\\\x","entrypoint":"cli"}', 'C--Work-x')).toEqual({ app: 'cli', folder: 'C:\\Work\\x' })
+  expect(placeIn('not a chat', 'x')).toEqual({})
+})
+
+test("a new chat fills in the older works' chats of this computer, and looks at no other", async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+  let env: Record<string, string> = { VASTRA_TT_TOKEN: 'vtt_test', HOME: '/h', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' }
+  let row: Record<string, unknown> | null = null
+  const opened: string[] = []
+  const sent: unknown[] = []
+  const dirs: Record<string, string[]> = { '-w-fast': ['mine.jsonl', 'private.jsonl'], '-w-vue': ['old.jsonl', 'notes.txt'] }
+  on('env.get', (_, e) => ({ value: env[e.name] }))
+  on('session.id', () => ({ value: 'chat-1' }))
+  on('session.root', () => ({ value: '/w/here' }))
+  on('store.get', () => ({ value: undefined }))
+  on('tool.register', () => ({ value: undefined }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('fs.list', (_, e) => {
+    const dir = String(e.path).split('/projects')[1]?.slice(1) ?? ''
+    const entry = (name: string, kind: 'dir' | 'file') => ({ name, kind, size: 1, mtimeMs: 1, isLink: false })
+    return { value: dir ? (dirs[dir] ?? []).map(n => entry(n, 'file')) : Object.keys(dirs).map(n => entry(n, 'dir')) }
+  })
+  on('fs.read', (_, e) => {
+    opened.push(String(e.path))
+    return { value: `{"cwd":"/w/${String(e.path).includes('fast') ? 'fast' : 'vue'}","entrypoint":"claude-vscode"}` } as never
+  })
+  on('http.fetch', (_, e) => {
+    const path = e.url.split('/tech-tasks')[1] ?? ''
+    if (path === '/work/chats' && e.init?.method === 'POST') sent.push(JSON.parse(String(e.init.body)))
+    const data = path === '/work/chats' ? { sessions: ['mine', 'old', 'elsewhere'] } : { work: row }
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ data }) } }
+  })
+  const start = async () => {
+    await $.session.start({ source: 'startup', cwd: '/w/here' } as never)
+    await clock.advance(0)
+    return sent.splice(0)
+  }
+  expect(await start()).toEqual([
+    {
+      chats: [
+        { session: 'mine', app: 'claude-vscode', folder: '/w/fast' },
+        { session: 'old', app: 'claude-vscode', folder: '/w/vue' },
+      ],
+    },
+  ])
+  expect(opened).toEqual(['/h/.claude/projects/-w-fast/mine.jsonl', '/h/.claude/projects/-w-vue/old.jsonl'])
+
+  // This chat has a work: it says where it runs now. In WSL or over SSH no folder is sent.
+  row = { code: 'WK-1', status: 'ongoing', prs: [], needs_input: null }
+  env = { ...env, WSL_DISTRO_NAME: 'Ubuntu' }
+  expect(await start()).toEqual([
+    {
+      chats: [
+        { session: 'chat-1', app: 'claude-desktop' },
+        { session: 'mine', app: 'claude-vscode' },
+        { session: 'old', app: 'claude-vscode' },
+      ],
+    },
+  ])
 })
