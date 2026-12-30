@@ -27,7 +27,10 @@ Waiting for PR live; the system moves it to Testing when the PRs are live; you t
 it to Live work there. The line above the prompt says where it is, in the Task tracker chat only:
 other chats show nothing. When Claude stops for your
 answer the work shows **Needs your input**, and after a minute without one your phone gets a
-notification from the staff app. Sent: Claude's title, type, area and summary of the work, the chat's id, repository and branch names, the task's
+notification from the staff app. **Open chat** on a work in the tracker opens its Claude chat again, on the computer it ran on:
+the plugin tells the tracker the app and the folder of the chat, and when a chat starts it looks
+for your older works' chats on this computer and fills theirs in (only the app and folder at the
+top of the chat's file are read). Sent: Claude's title, type, area and summary of the work, the chat's id, its app and folder, repository and branch names, the task's
 code, PR links, how long Claude worked, and that it waits. Never a file, a prompt, an answer or
 a command. **Only Vastranand's work**: Claude records nothing else, a change in any other repository is never reported, and
 while a chat works there neither its time nor its questions are.

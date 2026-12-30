@@ -14,14 +14,18 @@
 // other repository is never reported, and while the chat works there neither its time nor its
 // questions are.
 //
+// Every work has an Open chat button in the tracker (owner, 30 Dec 2026): `chat.ts` says which app
+// and folder a chat opens in, also for the works from before, found on this computer.
+//
 // Sent by itself, with the person's own tracker token and only to the tracker's API: this chat's
-// id, the repository and branch names, the task's code, the PR links, how long Claude worked, and
+// id, the app and folder it runs in, the repository and branch names, the task's code, the PR links, how long Claude worked, and
 // that it waits. Never a file, a prompt, an answer or a command. The title, type, area and
 // summary are Claude's own words, sent when it calls the tool.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { ChatWork } from '../types'
+import { type ChatPlace, findChats, homeOf, thisChat } from './chat'
 
 export const API = 'https://api.vastranand.com/v1/tech-tasks'
 const OWNERS = ['houseofvastranand', 'techvastranand']
@@ -40,7 +44,7 @@ const work = atom({ plugin: 'task-tracker-watch', key: 'work' } as const, null a
 /** The person's tracker token: $VASTRA_TT_TOKEN, else the file the setup prompt saved it in. */
 export async function tokenOf($: EngineInterface): Promise<string> {
   let token = ((await $.env.get('VASTRA_TT_TOKEN')) ?? '').trim()
-  const home = await $.env.get('HOME')
+  const home = await homeOf($)
   // tt_token is where the setup prompt keeps it; tt-token is an older place.
   for (const name of ['tt_token', 'tt-token']) {
     if (token || !home) break
@@ -147,7 +151,8 @@ function send($: EngineInterface, path: string, body?: Record<string, unknown>):
       const res = await $.http.fetch(body ? `${API}/work${path}` : `${API}/work/session/${session}`, {
         method: body ? 'POST' : 'GET',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        ...(body ? { body: JSON.stringify({ session, ...body }) } : {}),
+        // The work itself (no path) also says where this chat opens again.
+        ...(body ? { body: JSON.stringify({ session, ...(path ? {} : await thisChat($)), ...body }) } : {}),
         timeoutMs: 15_000,
       })
       // 404: a server without the Work tracker. Anything refused: the next report tries again.
@@ -297,12 +302,38 @@ export async function reminderFor(
   return isPersons && (await tokenOf($)) ? reminder(await read($, work)) : null
 }
 
+async function chatsCall($: EngineInterface, body?: { chats: ChatPlace[] }): Promise<{ sessions?: string[] } | null> {
+  const token = await tokenOf($)
+  if (!token) return null
+  const res = await $.http.fetch(`${API}/work/chats`, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    timeoutMs: 15_000,
+  })
+  return res.ok ? (JSON.parse(res.text)?.data ?? null) : null // 404: a server without Open chat
+}
+
+/** The person's works whose chat never said where it opens: the ones on this computer are told
+ * to the tracker. Only chats the tracker names, which are Vastranand's work, are looked at. */
+export async function fillInChats($: EngineInterface): Promise<void> {
+  const unknown = (await chatsCall($))?.sessions ?? []
+  // This chat's work goes on, perhaps in another app than the one it began in.
+  const here = (await read($, work)) ? [{ session: await $.session.id(), ...(await thisChat($)) }] : []
+  const found = await findChats($, unknown.filter(id => id !== here[0]?.session))
+  const chats = [...here, ...found].filter((c): c is ChatPlace => !!c.app).slice(0, 200)
+  if (chats.length) await chatsCall($, { chats })
+}
+
 /** The session began (or the plugin loaded again): what is this chat's work now? */
 export function chatStarted($: EngineInterface): void {
   void offerTool($).catch(() => undefined)
-  void send($, '').then(async () => {
-    isWaiting = !!(await read($, work))?.needsInput
-  })
+  void send($, '')
+    .then(async () => {
+      isWaiting = !!(await read($, work))?.needsInput
+      await fillInChats($)
+    })
+    .catch(() => undefined)
   $.clock.every(REFRESH_EVERY_MS, () => {
     void read($, work).then(w => (w && w.status !== 'live' ? send($, '') : undefined))
   })
